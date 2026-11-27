@@ -1038,7 +1038,7 @@ void GdalRaster::computeZonalStats(const OGRPoint* poi, GDALRasterBand* band, Ra
         vector<double> validSamples;
         /*
          * Only use pixels within radius from pixel containing point of interest.
-         * Ignore nodata values.
+         * Ignore nodata values, and non-finite values whatever nodata value the band declares.
          */
         const double r2 = static_cast<double>(radiusInPixels) * static_cast<double>(radiusInPixels);
 
@@ -1047,7 +1047,7 @@ void GdalRaster::computeZonalStats(const OGRPoint* poi, GDALRasterBand* band, Ra
             for(int _x = 0; _x < windowSize; _x++)
             {
                 double value = samplesArray[_y*windowSize + _x];
-                if(hasNodata && isNodata(value, nodata))
+                if(!std::isfinite(value) || (hasNodata && isNodata(value, nodata)))
                     continue;
 
                 if(isElevationBand(band))
@@ -1205,7 +1205,8 @@ void GdalRaster::computeSlopeAspect(const OGRPoint* poi, GDALRasterBand* band, R
             for (int c = -kHalf; c <= kHalf; ++c)
             {
                 const double raw = buf[idx(r + kHalf, c + kHalf)];
-                if(hasNodata && isNodata(raw, nodata))
+                /* A non-finite pixel is never a valid height, whatever nodata value the band declares */
+                if(!std::isfinite(raw) || (hasNodata && isNodata(raw, nodata)))
                     continue;
 
                 const double val = raw + vshift;
