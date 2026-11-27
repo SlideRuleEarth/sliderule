@@ -1002,6 +1002,37 @@ void GdalRaster::resamplePixel(const OGRPoint* poi, GDALRasterBand* band, Raster
 }
 
 /*----------------------------------------------------------------------------
+ * WindowNodata
+ *
+ *  Pixel validity test for the zonal statistics and slope windows. It gives the
+ *  same result as !std::isfinite(v) || (hasNodata && isNodata(v, nodata)), with
+ *  the nodata tolerance computed once per window instead of once per pixel.
+ *  A non-finite pixel is never a valid height, whatever nodata value the band
+ *  declares, and a NaN nodata value is covered by that test.
+ *----------------------------------------------------------------------------*/
+namespace
+{
+    struct WindowNodata
+    {
+        bool   test = false;    /* finite (or infinite) nodata value to compare against */
+        double nd   = 0.0;
+        double eps  = 0.0;
+
+        WindowNodata(int hasNodata, double nodata)
+        {
+            test = hasNodata && !std::isnan(nodata);
+            nd   = nodata;
+            eps  = test ? std::max(1e-11, std::fabs(nodata) * 1e-6) : 0.0;
+        }
+
+        bool invalid(double v) const
+        {
+            return !std::isfinite(v) || (test && std::fabs(v - nd) <= eps);
+        }
+    };
+}
+
+/*----------------------------------------------------------------------------
  * computeZonalStats
  *----------------------------------------------------------------------------*/
 void GdalRaster::computeZonalStats(const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample)
@@ -1036,34 +1067,36 @@ void GdalRaster::computeZonalStats(const OGRPoint* poi, GDALRasterBand* band, Ra
         int hasNodata = FALSE;
         const double nodata = band->GetNoDataValue(&hasNodata);
         vector<double> validSamples;
+        validSamples.reserve(static_cast<size_t>(windowSize) * windowSize);
         /*
          * Only use pixels within radius from pixel containing point of interest.
          * Ignore nodata values, and non-finite values whatever nodata value the band declares.
          */
         const double r2 = static_cast<double>(radiusInPixels) * static_cast<double>(radiusInPixels);
+        const bool   isElevation = isElevationBand(band);
+        const double vshift = sample->verticalShift;
+        const WindowNodata nodataTest(hasNodata, nodata);
 
         for(int _y = 0; _y < windowSize; _y++)
         {
+            const double dyp = _y - radiusInPixels;
             for(int _x = 0; _x < windowSize; _x++)
             {
-                double value = samplesArray[_y*windowSize + _x];
-                if(!std::isfinite(value) || (hasNodata && isNodata(value, nodata)))
+                const double dxp = _x - radiusInPixels;
+                if((dxp*dxp + dyp*dyp) > r2)
                     continue;
 
-                if(isElevationBand(band))
-                    value += sample->verticalShift;
+                double value = samplesArray[_y*windowSize + _x];
+                if(nodataTest.invalid(value))
+                    continue;
 
-                const double dxp = _x - radiusInPixels;
-                const double dyp = _y - radiusInPixels;
-                const double d2  = dxp*dxp + dyp*dyp;
+                if(isElevation)
+                    value += vshift;
 
-                if (d2 <= r2)
-                {
-                    if(value < min) min = value;
-                    if(value > max) max = value;
-                    sum += value;
-                    validSamples.push_back(value);
-                }
+                if(value < min) min = value;
+                if(value > max) max = value;
+                sum += value;
+                validSamples.push_back(value);
             }
         }
 
@@ -1190,38 +1223,52 @@ void GdalRaster::computeSlopeAspect(const OGRPoint* poi, GDALRasterBand* band, R
          * absolute elevation. The normal equations are solved with centered sums,
          * formed from raw sums so that a full window (where sum(w*c), sum(w*r) and
          * sum(w*c*r) are exactly zero) reproduces sum(w*z*c)/sum(w*c^2) exactly.
+         *
+         * The weight and position sums do not depend on the heights. They start at
+         * their full-window values, which are exact integers in closed form, and
+         * each skipped pixel is subtracted from them, so a valid pixel costs only
+         * the three height sums. With N = 2k+1 and S2 = sum(c^2) = k(k+1)(2k+1)/3,
+         * a full window has sum(w) = N^2 + 2N - 1 and sum(w*c^2) = sum(w*r^2) = (N+1)*S2.
          */
         auto idx = [&](int r, int c){ return r * windowSize + c; };
 
-        double sw = 0.0, swc = 0.0, swr = 0.0, swz = 0.0;
-        double swcc = 0.0, swrr = 0.0, swcr = 0.0, swzc = 0.0, swzr = 0.0;
+        const double N  = static_cast<double>(windowSize);
+        const double S2 = static_cast<double>(kHalf) * (kHalf + 1) * (2 * kHalf + 1) / 3.0;
+        double sw = (N * N) + (2.0 * N) - 1.0, swc = 0.0, swr = 0.0;
+        double swcc = (N + 1.0) * S2, swrr = (N + 1.0) * S2, swcr = 0.0;
+        double swz = 0.0, swzc = 0.0, swzr = 0.0;
 
         int hasNodata = FALSE;
         const double nodata = band->GetNoDataValue(&hasNodata);
+        const WindowNodata nodataTest(hasNodata, nodata);
         uint32_t validSamplesCnt = 0;
 
         for (int r = -kHalf; r <= kHalf; ++r)
         {
             for (int c = -kHalf; c <= kHalf; ++c)
             {
+                const double w = (r == 0 || c == 0) ? 2.0 : 1.0;   // Horn edge/corner
                 const double raw = buf[idx(r + kHalf, c + kHalf)];
+
                 /* A non-finite pixel is never a valid height, whatever nodata value the band declares */
-                if(!std::isfinite(raw) || (hasNodata && isNodata(raw, nodata)))
+                if(nodataTest.invalid(raw))
+                {
+                    sw   -= w;
+                    swc  -= w * c;
+                    swr  -= w * r;
+                    swcc -= w * c * c;
+                    swrr -= w * r * r;
+                    swcr -= w * c * r;
                     continue;
+                }
 
                 const double val = raw + vshift;
                 validSamplesCnt++;
 
-                const double w = (r == 0 || c == 0) ? 2.0 : 1.0;   // Horn edge/corner
-                sw   += w;
-                swc  += w * c;
-                swr  += w * r;
-                swz  += w * val;
-                swcc += w * c * c;
-                swrr += w * r * r;
-                swcr += w * c * r;
-                swzc += w * val * c;
-                swzr += w * val * r;
+                const double wv = w * val;
+                swz  += wv;
+                swzc += wv * c;
+                swzr += wv * r;
             }
         }
 
