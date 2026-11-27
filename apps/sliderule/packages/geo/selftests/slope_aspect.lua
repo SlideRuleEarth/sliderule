@@ -60,6 +60,84 @@ runner.unittest("Slope Scale Length", function()
     end
 end)
 
+-- planar_ramp_nodata_1m.tif is planar_ramp_1m.tif shifted up by 4000 meters (still exact
+-- in float32) with nodata = -9999 in two places:
+--   * a 3x3 block at pixels (55..57, 55..57), southeast of the center pixel (50,50); windows
+--     that include it are asymmetric, which must not bias the slope (the fit has an
+--     intercept, so the absolute elevation cannot leak into the gradient)
+--   * rows 15..25 of columns 10..30, except row 20; every 3x3 window near pixel (20,20) has
+--     valid pixels on one row only (or none), so no plane can be fit and the result is NaN
+-- Band 1 is an elevation band, so a vertical shift (about -0.7 m here, from the ITRF2014 to
+-- WGS 84 transform of the point) is applied to it; nodata must be tested before that shift.
+local expAspect = 243.43494882292202  -- downslope toward -(0.25, 0.125), CW from north
+
+runner.unittest("Slope With Nodata In Window", function()
+
+    -- open raster
+    local f = io.open(dirpath.."../data/planar_ramp_nodata_1m.tif", "rb")
+    assert(f)
+    local rasterfile = f:read("*a")
+    f:close()
+    local encodedRaster = base64.encode( rasterfile )
+    local len = string.len(encodedRaster)
+
+    -- slope_scale_length in meters and the expected number of valid pixels in the window
+    local scales = {{0, 9}, {20, 432}, {40, 1672}}
+
+    for _, scale in ipairs(scales) do
+        local length, count = scale[1], scale[2]
+
+        local params = {
+            data = encodedRaster,
+            length = len,
+            date = 0,
+            samples = {
+                elevation_bands = {"1"},
+                slope_aspect = true,
+                slope_scale_length = length
+            }
+        }
+        local robj = geo.userraster(params)
+        runner.assert(robj ~= nil)
+
+        -- sample the center pixel
+        local tbl, err = robj:sample(lon, lat, 0)
+        runner.assert(err == 0, "failed to sample raster", true)
+        runner.assert(tbl ~= nil, "failed to sample raster", true)
+
+        local slope = tbl[1]["slope"]
+        local aspect = tbl[1]["aspect"]
+        local slope_count = tbl[1]["slope_count"]
+        print(string.format("slope_scale_length = %4d  value: %.6f  slope: %.9f  aspect: %.9f  slope_count: %d", length, tbl[1]["value"], slope, aspect, slope_count))
+
+        runner.assert(slope_count == count, string.format("slope_count = %d, expected = %d", slope_count, count))
+        runner.assert(math.abs(slope - expSlope) < sigma, string.format("slope = %f, expected = %f, error = %f", slope, expSlope, math.abs(slope - expSlope)))
+        runner.assert(math.abs(aspect - expAspect) < sigma, string.format("aspect = %f, expected = %f, error = %f", aspect, expAspect, math.abs(aspect - expAspect)))
+    end
+
+    -- a 3x3 window near pixel (20,20) has valid pixels on one row only, which is degenerate
+    local params = {
+        data = encodedRaster,
+        length = len,
+        date = 0,
+        samples = {
+            elevation_bands = {"1"},
+            slope_aspect = true,
+            slope_scale_length = 0
+        }
+    }
+    local robj = geo.userraster(params)
+    runner.assert(robj ~= nil)
+    local tbl, err = robj:sample(-108.2250012386, 39.0859376688, 0)
+    runner.assert(err == 0, "failed to sample raster", true)
+    runner.assert(tbl ~= nil, "failed to sample raster", true)
+    local slope = tbl[1]["slope"]
+    local slope_count = tbl[1]["slope_count"]
+    print(string.format("degenerate window  slope: %f  slope_count: %d", slope, slope_count))
+    runner.assert(slope ~= slope, string.format("slope = %f, expected = nan", slope))
+    runner.assert(slope_count == 0, string.format("slope_count = %d, expected = 0", slope_count))
+end)
+
 -- Report Results --
 
 runner.report()

@@ -1175,18 +1175,26 @@ void GdalRaster::computeSlopeAspect(const OGRPoint* poi, GDALRasterBand* band, R
                       windowSize, windowSize,
                       buf.data(), windowSize, windowSize, &args);
 
-        /* Vertical shift if this band is the DEM */
-        if (isElevationBand(band))
-        {
-            for (double& v : buf)
-                v += sample->verticalShift;
-        }
+        /* Vertical shift if this band is the DEM, applied after the nodata test below */
+        const double vshift = isElevationBand(band) ? sample->verticalShift : 0.0;
 
-        /* Generalised Horn derivatives */
+        /*
+         * Generalised Horn derivatives as a weighted least squares plane fit
+         *
+         *   z = z0 + a*c + b*r   over the valid (non-nodata) pixels of the window,
+         *   with Horn weights w (2 on the row/column through the center, 1 elsewhere)
+         *
+         * The intercept z0 is required: without it the mean height of the window
+         * leaks into the gradient whenever nodata pixels make the valid set
+         * asymmetric (sum(w*c) != 0), biasing the slope in proportion to the
+         * absolute elevation. The normal equations are solved with centered sums,
+         * formed from raw sums so that a full window (where sum(w*c), sum(w*r) and
+         * sum(w*c*r) are exactly zero) reproduces sum(w*z*c)/sum(w*c^2) exactly.
+         */
         auto idx = [&](int r, int c){ return r * windowSize + c; };
 
-        double dzdx = 0.0, dzdy = 0.0;
-        double wsum_dx = 0.0, wsum_dy = 0.0;     // track how much weight is valid
+        double sw = 0.0, swc = 0.0, swr = 0.0, swz = 0.0;
+        double swcc = 0.0, swrr = 0.0, swcr = 0.0, swzc = 0.0, swzr = 0.0;
 
         int hasNodata = FALSE;
         const double nodata = band->GetNoDataValue(&hasNodata);
@@ -1196,29 +1204,46 @@ void GdalRaster::computeSlopeAspect(const OGRPoint* poi, GDALRasterBand* band, R
         {
             for (int c = -kHalf; c <= kHalf; ++c)
             {
-                const double val = buf[idx(r + kHalf, c + kHalf)];
-                if(hasNodata && isNodata(val, nodata))
+                const double raw = buf[idx(r + kHalf, c + kHalf)];
+                if(hasNodata && isNodata(raw, nodata))
                     continue;
 
+                const double val = raw + vshift;
                 validSamplesCnt++;
 
-                /* Skip center pixel */
-                if (r == 0 && c == 0) continue;
-
                 const double w = (r == 0 || c == 0) ? 2.0 : 1.0;   // Horn edge/corner
-                dzdx     += w * val * c;
-                dzdy     += w * val * r;
-                wsum_dx  += w * c * c;          // least squares normalization, sum(w*c^2)
-                wsum_dy  += w * r * r;
+                sw   += w;
+                swc  += w * c;
+                swr  += w * r;
+                swz  += w * val;
+                swcc += w * c * c;
+                swrr += w * r * r;
+                swcr += w * c * r;
+                swzc += w * val * c;
+                swzr += w * val * r;
             }
         }
 
-        /* Abort if we lost all weight in one direction */
-        if (wsum_dx == 0.0 || wsum_dy == 0.0)
+        if (sw == 0.0)
             throw RunTimeException(DEBUG, RTE_FAILURE, "Cannot compute slope/aspect, too many no-data pixels");
 
-        dzdx /= (wsum_dx * dx);
-        dzdy /= (wsum_dy * dy);
+        /* Centered sums (weighted means cbar, rbar, zbar) */
+        const double cbar = swc / sw;
+        const double rbar = swr / sw;
+        const double scc  = swcc - (swc * cbar);
+        const double srr  = swrr - (swr * rbar);
+        const double scr  = swcr - (swc * rbar);
+        const double szc  = swzc - (swz * cbar);
+        const double szr  = swzr - (swz * rbar);
+
+        /* Abort if the valid pixels do not span both directions (e.g. collinear) */
+        const double det = (scc * srr) - (scr * scr);
+        if (scc <= 0.0 || srr <= 0.0 || det <= (1e-12 * scc * srr))
+            throw RunTimeException(DEBUG, RTE_FAILURE, "Cannot compute slope/aspect, too many no-data pixels");
+
+        /* Solve the 2x2 normal equations; with scr == 0 these reduce exactly to szc/scc and szr/srr */
+        const double dzdx = (szc - (scr * szr / srr)) / ((scc - (scr * scr / srr)) * dx);
+        const double dzdy = (szr - (scr * szc / scc)) / ((srr - (scr * scr / scc)) * dy);
 
         /* Slope & aspect */
         constexpr double RAD2DEG = 180.0 / M_PI;
