@@ -78,10 +78,20 @@ Gem15Raster::Gem15Raster(lua_State* L, RequestParameters* rqst_parms, const char
  layer(layers[_layer]),
  filePath(parms->asset.asset->getPath())
 {
-    /* Each GEM-15 layer is its own asset; a band selection would bypass the per-layer datum handling */
+    /*
+     * Each GEM-15 layer is its own asset with a fixed elevation band (or none
+     * for the standard deviation layer). A band selection, or an elevation_bands
+     * request that would turn the standard deviation into an elevation band and
+     * add the geoid height to it, would bypass the per-layer datum handling.
+     */
     if(parms->bands.length() > 0)
     {
         throw RunTimeException(CRITICAL, RTE_FAILURE, "GEM-15 assets do not take a bands parameter; select the layer by asset name");
+    }
+
+    if(parms->elevation_bands.length() > 0)
+    {
+        throw RunTimeException(CRITICAL, RTE_FAILURE, "GEM-15 assets do not take an elevation_bands parameter; the elevation layers are fixed per asset");
     }
 
     /* Index file: absolute or GDAL virtual path as given, otherwise installed in the configuration directory */

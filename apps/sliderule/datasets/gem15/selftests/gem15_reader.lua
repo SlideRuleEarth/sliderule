@@ -73,12 +73,37 @@ runner.unittest("GEM-15 point with no tile", function()
     runner.assert(dem ~= nil, "failed to create raster", true)
     local tbl, err = dem:sample(-149.5, 30.5, 0.0)
     print(string.format("no tile: err %d, samples %d", err, tbl and #tbl or -1))
+    runner.assert(err == 0, string.format("expected no sampling error, got %d", err))
     runner.assert(tbl == nil or #tbl == 0, "expected no samples")
 end)
 
+-- Creates a raster and reports whether creation failed with the expected log
+-- message. geo.raster returns no raster on failure and logs the reason, so the
+-- event queue is read and the expected text is matched in each serialized log
+-- record.
+local function create_fails_with(parms, expected)
+    local eventq = msg.subscribe(core.EVENTQ)
+    local status, dem = pcall(geo.raster, geo.parms(parms))
+    local failed = (not status) or (not dem)
+    local found = false
+    while not found do
+        local rec = eventq:recvstring(1000)
+        if rec == nil then break end
+        if string.find(rec, expected, 1, true) then found = true end
+    end
+    print(string.format("create failed: %s, expected message found: %s", tostring(failed), tostring(found)))
+    return failed and found
+end
+
 runner.unittest("GEM-15 rejects bands parameter", function()
-    local status, dem = pcall(geo.raster, geo.parms({ asset = "gem15-dsm", bands = {"2"} }))
-    runner.assert((not status) or (not dem), "expected raster creation to fail with a bands parameter")
+    runner.assert(create_fails_with({ asset = "gem15-dsm", bands = {"2"} },
+        "GEM-15 assets do not take a bands parameter"), "expected bands parameter to be rejected")
+end)
+
+runner.unittest("GEM-15 rejects elevation_bands parameter", function()
+    -- elevation_bands would make the standard deviation layer an elevation band and add the geoid height to it
+    runner.assert(create_fails_with({ asset = "gem15-dsm-std", elevation_bands = {"5"} },
+        "GEM-15 assets do not take an elevation_bands parameter"), "expected elevation_bands parameter to be rejected")
 end)
 
 -- Report Results --
