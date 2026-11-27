@@ -1062,7 +1062,7 @@ void GdalRaster::computeZonalStats(const OGRPoint* poi, GDALRasterBand* band, Ra
 
         /* One of the windows (raster or index data set) was valid. Compute zonal stats */
         double min = std::numeric_limits<double>::max();
-        double max = std::numeric_limits<double>::min();
+        double max = std::numeric_limits<double>::lowest();
         double sum = 0;
 
         int hasNodata = FALSE;
