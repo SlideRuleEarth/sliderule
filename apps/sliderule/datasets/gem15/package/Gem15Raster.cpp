@@ -193,9 +193,11 @@ void Gem15Raster::resolveBands(vector<string>& bands)
  *
  *  The plain compound "WGS 84 / UTM + EPSG:5773" is not used: EGM96 height is
  *  defined only against the WGS 84 datum ensemble, and PROJ then routes an
- *  ITRF2014 point through a regional datum where one exists. Over the
- *  conterminous US it picks ITRF2014 -> NAD83(2011) -> WGS 84, which moves the
- *  point about 1.4 m horizontally and 0.4 m vertically.
+ *  ITRF2014 point through a regional datum where one exists. Over the United
+ *  States, including Alaska, Hawaii and Puerto Rico, and at a tested point in
+ *  British Columbia, it picks ITRF2014 -> NAD83(2011) -> WGS 84. At those test
+ *  points the route moved the point 0.4 to 1.6 m horizontally and changed the
+ *  height by 0.3 to 1.9 m.
  *----------------------------------------------------------------------------*/
 OGRErr Gem15Raster::overrideTargetCRS(OGRSpatialReference& target, const void* param)
 {
