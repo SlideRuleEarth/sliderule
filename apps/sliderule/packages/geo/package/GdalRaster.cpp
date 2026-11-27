@@ -1320,9 +1320,9 @@ bool GdalRaster::nodataCheck(RasterSample* sample, GDALRasterBand* band)
  *----------------------------------------------------------------------------*/
 bool GdalRaster::isNodata(const double& v, const double& nd)
 {
-    /* NaN-as-nodata */
+    /* NaN-as-nodata: only NaN pixels are nodata */
     if (std::isnan(nd))
-        return !std::isnan(v);
+        return std::isnan(v);
 
     const double eps = std::max(1e-11, std::fabs(nd) * 1e-6);
     return std::fabs(v - nd) <= eps;

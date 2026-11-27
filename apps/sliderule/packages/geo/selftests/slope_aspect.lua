@@ -71,71 +71,75 @@ end)
 -- WGS 84 transform of the point) is applied to it; nodata must be tested before that shift.
 local expAspect = 243.43494882292202  -- downslope toward -(0.25, 0.125), CW from north
 
-runner.unittest("Slope With Nodata In Window", function()
+-- planar_ramp_nannodata_1m.tif holds the same pixels with nodata flagged as NaN; both
+-- encodings must give identical results.
+local nodataFiles = {"planar_ramp_nodata_1m.tif", "planar_ramp_nannodata_1m.tif"}
 
-    -- open raster
-    local f = io.open(dirpath.."../data/planar_ramp_nodata_1m.tif", "rb")
+local function openRaster(name, samples)
+    local f = io.open(dirpath.."../data/"..name, "rb")
     assert(f)
     local rasterfile = f:read("*a")
     f:close()
     local encodedRaster = base64.encode( rasterfile )
-    local len = string.len(encodedRaster)
+    return geo.userraster({data = encodedRaster, length = string.len(encodedRaster), date = 0, samples = samples})
+end
+
+runner.unittest("Slope With Nodata In Window", function()
 
     -- slope_scale_length in meters and the expected number of valid pixels in the window
     local scales = {{0, 9}, {20, 432}, {40, 1672}}
 
-    for _, scale in ipairs(scales) do
-        local length, count = scale[1], scale[2]
+    for _, name in ipairs(nodataFiles) do
+        for _, scale in ipairs(scales) do
+            local length, count = scale[1], scale[2]
 
-        local params = {
-            data = encodedRaster,
-            length = len,
-            date = 0,
-            samples = {
-                elevation_bands = {"1"},
-                slope_aspect = true,
-                slope_scale_length = length
-            }
-        }
-        local robj = geo.userraster(params)
+            local robj = openRaster(name, {elevation_bands = {"1"}, slope_aspect = true, slope_scale_length = length})
+            runner.assert(robj ~= nil)
+
+            -- sample the center pixel
+            local tbl, err = robj:sample(lon, lat, 0)
+            runner.assert(err == 0, "failed to sample raster", true)
+            runner.assert(tbl ~= nil, "failed to sample raster", true)
+
+            local slope = tbl[1]["slope"]
+            local aspect = tbl[1]["aspect"]
+            local slope_count = tbl[1]["slope_count"]
+            print(string.format("%s slope_scale_length = %4d  value: %.6f  slope: %.9f  aspect: %.9f  slope_count: %d", name, length, tbl[1]["value"], slope, aspect, slope_count))
+
+            runner.assert(slope_count == count, string.format("slope_count = %d, expected = %d", slope_count, count))
+            runner.assert(math.abs(slope - expSlope) < sigma, string.format("slope = %f, expected = %f, error = %f", slope, expSlope, math.abs(slope - expSlope)))
+            runner.assert(math.abs(aspect - expAspect) < sigma, string.format("aspect = %f, expected = %f, error = %f", aspect, expAspect, math.abs(aspect - expAspect)))
+        end
+
+        -- a 3x3 window near pixel (20,20) has valid pixels on one row only, which is degenerate
+        local robj = openRaster(name, {elevation_bands = {"1"}, slope_aspect = true, slope_scale_length = 0})
         runner.assert(robj ~= nil)
+        local tbl, err = robj:sample(-108.2250012386, 39.0859376688, 0)
+        runner.assert(err == 0, "failed to sample raster", true)
+        runner.assert(tbl ~= nil, "failed to sample raster", true)
+        local slope = tbl[1]["slope"]
+        local slope_count = tbl[1]["slope_count"]
+        print(string.format("%s degenerate window  slope: %f  slope_count: %d", name, slope, slope_count))
+        runner.assert(slope ~= slope, string.format("slope = %f, expected = nan", slope))
+        runner.assert(slope_count == 0, string.format("slope_count = %d, expected = 0", slope_count))
+    end
+end)
 
-        -- sample the center pixel
+runner.unittest("Zonal Stats With Nodata In Window", function()
+
+    -- a 10 meter radius around the center pixel overlaps the 3x3 nodata block
+    local counts = {}
+    for i, name in ipairs(nodataFiles) do
+        local robj = openRaster(name, {elevation_bands = {"1"}, zonal_stats = true, radius = 10})
+        runner.assert(robj ~= nil)
         local tbl, err = robj:sample(lon, lat, 0)
         runner.assert(err == 0, "failed to sample raster", true)
         runner.assert(tbl ~= nil, "failed to sample raster", true)
-
-        local slope = tbl[1]["slope"]
-        local aspect = tbl[1]["aspect"]
-        local slope_count = tbl[1]["slope_count"]
-        print(string.format("slope_scale_length = %4d  value: %.6f  slope: %.9f  aspect: %.9f  slope_count: %d", length, tbl[1]["value"], slope, aspect, slope_count))
-
-        runner.assert(slope_count == count, string.format("slope_count = %d, expected = %d", slope_count, count))
-        runner.assert(math.abs(slope - expSlope) < sigma, string.format("slope = %f, expected = %f, error = %f", slope, expSlope, math.abs(slope - expSlope)))
-        runner.assert(math.abs(aspect - expAspect) < sigma, string.format("aspect = %f, expected = %f, error = %f", aspect, expAspect, math.abs(aspect - expAspect)))
+        counts[i] = tbl[1]["count"]
+        print(string.format("%s zonal count: %d  mean: %.6f", name, tbl[1]["count"], tbl[1]["mean"]))
+        runner.assert(counts[i] > 0, string.format("zonal count = %d, expected > 0", counts[i]))
     end
-
-    -- a 3x3 window near pixel (20,20) has valid pixels on one row only, which is degenerate
-    local params = {
-        data = encodedRaster,
-        length = len,
-        date = 0,
-        samples = {
-            elevation_bands = {"1"},
-            slope_aspect = true,
-            slope_scale_length = 0
-        }
-    }
-    local robj = geo.userraster(params)
-    runner.assert(robj ~= nil)
-    local tbl, err = robj:sample(-108.2250012386, 39.0859376688, 0)
-    runner.assert(err == 0, "failed to sample raster", true)
-    runner.assert(tbl ~= nil, "failed to sample raster", true)
-    local slope = tbl[1]["slope"]
-    local slope_count = tbl[1]["slope_count"]
-    print(string.format("degenerate window  slope: %f  slope_count: %d", slope, slope_count))
-    runner.assert(slope ~= slope, string.format("slope = %f, expected = nan", slope))
-    runner.assert(slope_count == 0, string.format("slope_count = %d, expected = 0", slope_count))
+    runner.assert(counts[1] == counts[2], string.format("zonal count = %d with nodata -9999, %d with nodata NaN", counts[1], counts[2]))
 end)
 
 -- Report Results --
