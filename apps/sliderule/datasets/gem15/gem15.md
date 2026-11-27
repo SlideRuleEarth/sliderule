@@ -34,8 +34,8 @@ Data access:
 
 Tile index:
 
-The tile index `data/gem15_tiles.geojson` lists the 13,485 published tiles. Each feature holds the cell footprint, the cell id, the 10x10 degree group directory, and the STAC item datetime. The index is installed in the server configuration directory. To rebuild the index from the provider's STAC items, run:
+The tile index `data/gem15_tiles.fgb` lists the 13,485 published tiles. Each feature holds the cell footprint, the cell id, the 10x10 degree group directory, and the STAC item datetime. The index is a FlatGeobuf file with a spatial index, which the server loads faster than GeoJSON and reads only near the points of a batch request. The index is installed in the server configuration directory. To rebuild the index from the provider's STAC items with the GDAL Python bindings installed, run:
 
 ```
-python utils/index_maker.py https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/items.ndjson data/gem15_tiles.geojson
+python utils/index_maker.py https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/items.ndjson data/gem15_tiles.fgb
 ```

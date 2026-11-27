@@ -24,7 +24,7 @@ install (
 
 install (
     FILES
-        ${CMAKE_CURRENT_LIST_DIR}/data/gem15_tiles.geojson
+        ${CMAKE_CURRENT_LIST_DIR}/data/gem15_tiles.fgb
     DESTINATION
         ${CONFDIR}
 )

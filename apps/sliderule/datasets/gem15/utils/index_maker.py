@@ -1,8 +1,12 @@
 #
-# Builds the GEM-15 tile index (gem15_tiles.geojson) from the STAC items
+# Builds the GEM-15 tile index (gem15_tiles.fgb) from the STAC items
 # published alongside the GEM-15 Cloud-Optimized GeoTIFFs.
 #
-#   python index_maker.py [items.ndjson] [output.geojson]
+#   python index_maker.py [items.ndjson] [output.fgb]
+#
+# The index is written as FlatGeobuf with its packed R-tree, which the server
+# loads several times faster than GeoJSON and reads only the cells near the
+# points of a batch request. Writing it requires the GDAL Python bindings.
 #
 # The default input is the public STAC item list hosted by the data provider:
 #   https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/items.ndjson
@@ -21,8 +25,12 @@
 #
 
 import json
+import os
 import sys
+import tempfile
 import urllib.request
+
+from osgeo import gdal
 
 DEFAULT_ITEMS = "https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/items.ndjson"
 HREF_PREFIX = "https://storage.googleapis.com/climate-and-sustainability/gem-15/"
@@ -74,13 +82,18 @@ def main(src, dst):
         raise ValueError("duplicate cell ids in STAC items")
 
     features.sort(key=lambda f: f["properties"]["id"])
-    with open(dst, "w", encoding="utf-8") as f:
-        f.write('{"type":"FeatureCollection","name":"gem15_tiles","features":[\n')
-        f.write(",\n".join(json.dumps(feat, separators=(",", ":")) for feat in features))
-        f.write("\n]}\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        src_json = os.path.join(tmp, "gem15_tiles.geojson")
+        with open(src_json, "w", encoding="utf-8") as f:
+            f.write('{"type":"FeatureCollection","name":"gem15_tiles","features":[\n')
+            f.write(",\n".join(json.dumps(feat, separators=(",", ":")) for feat in features))
+            f.write("\n]}\n")
+        gdal.UseExceptions()
+        gdal.VectorTranslate(dst, src_json, format="FlatGeobuf", layerName="gem15_tiles",
+                             layerCreationOptions=["SPATIAL_INDEX=YES"])
     print(f"wrote {len(features)} tiles to {dst}")
 
 if __name__ == "__main__":
     src = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_ITEMS
-    dst = sys.argv[2] if len(sys.argv) > 2 else "gem15_tiles.geojson"
+    dst = sys.argv[2] if len(sys.argv) > 2 else "gem15_tiles.fgb"
     main(src, dst)

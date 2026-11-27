@@ -307,32 +307,32 @@ ASSETS = {
     },
     ["gem15-dsm"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com", -- Public Google Cloud Storage bucket read through its S3-compatible API (unsigned)
     },
     ["gem15-dsm-p5"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com",
     },
     ["gem15-dsm-p50"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com",
     },
     ["gem15-dsm-p95"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com",
     },
     ["gem15-dsm-std"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com",
     },
     ["gem15-dtm"] = {
         path        = "/vsis3/climate-and-sustainability/gem-15",
-        index       = "gem15_tiles.geojson",
+        index       = "gem15_tiles.fgb",
         endpoint    = "storage.googleapis.com",
     },
     ["casals1b"] = {
