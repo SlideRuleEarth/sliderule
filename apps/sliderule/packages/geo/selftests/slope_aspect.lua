@@ -62,13 +62,17 @@ end)
 
 -- planar_ramp_nodata_1m.tif is planar_ramp_1m.tif shifted up by 4000 meters (still exact
 -- in float32) with nodata = -9999 in two places:
---   * a 3x3 block at pixels (55..57, 55..57), southeast of the center pixel (50,50); windows
---     that include it are asymmetric, which must not bias the slope (the fit has an
---     intercept, so the absolute elevation cannot leak into the gradient)
---   * rows 15..25 of columns 10..30, except row 20; every 3x3 window near pixel (20,20) has
---     valid pixels on one row only (or none), so no plane can be fit and the result is NaN
--- Band 1 is an elevation band, so a vertical shift (about -0.7 m here, from the ITRF2014 to
--- WGS 84 transform of the point) is applied to it; nodata must be tested before that shift.
+--   * a 3x3 block at pixels (55..57, 55..57), southeast of the raster center; windows that
+--     include it are asymmetric, which must not bias the slope (the fit has an intercept,
+--     so the absolute elevation cannot leak into the gradient)
+--   * rows 15..25 of columns 10..30, except row 20; every 3x3 window centered within a few
+--     pixels of (20,20) has valid pixels on one row only (or none), so no plane can be fit
+--     and the result is NaN
+-- The points are given in ITRF2014 (EPSG:7912), and the transform to WGS 84 moves them by
+-- about a pixel (the center point lands on pixel (51,51)), so the expected counts hold for
+-- any landing within about two pixels. Band 1 is an elevation band, so the transform's
+-- vertical shift (about -0.83 m here) is applied to it; nodata must be tested before that
+-- shift, or the nodata pixels count as valid heights.
 local expAspect = 243.43494882292202  -- downslope toward -(0.25, 0.125), CW from north
 
 -- planar_ramp_nannodata_1m.tif holds the same pixels with nodata flagged as NaN; both
