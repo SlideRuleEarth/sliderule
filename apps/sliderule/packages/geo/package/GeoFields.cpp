@@ -34,6 +34,7 @@
  ******************************************************************************/
 
 #include <gdal.h>
+#include <cmath>
 
 #include "OsApi.h"
 #include "RequestParameters.h"
@@ -45,6 +46,7 @@
 
 const char* GeoFields::PARMS = "samples";
 const char* GeoFields::DEFAULT_KEY = "default";
+const char* GeoFields::TRACK_HEADING = "track_heading";
 
 const char* GeoFields::NEARESTNEIGHBOUR_ALGO_STR = "NearestNeighbour";
 const char* GeoFields::BILINEAR_ALGO_STR         = "Bilinear";
@@ -93,6 +95,20 @@ void GeoFields::fromLua (lua_State* L, int index)
     if(sampling_radius.value < 0)
     {
         throw RunTimeException(CRITICAL, RTE_FAILURE, "invalid sampling radius: %d:", sampling_radius.value);
+    }
+
+    /* Footprint: the size has no default, so a footprint request must supply it */
+    if(footprint.value)
+    {
+        if(!(footprint_length.value > 0.0) || !(footprint_width.value > 0.0) ||
+           !std::isfinite(footprint_length.value) || !std::isfinite(footprint_width.value))
+        {
+            throw RunTimeException(CRITICAL, RTE_FAILURE, "footprint requires footprint_length and footprint_width greater than zero (meters): %lf, %lf", footprint_length.value, footprint_width.value);
+        }
+        if(!(footprint_min_coverage.value >= 0.0) || !(footprint_min_coverage.value <= 1.0))
+        {
+            throw RunTimeException(CRITICAL, RTE_FAILURE, "invalid footprint_min_coverage (must be in [0, 1]): %lf", footprint_min_coverage.value);
+        }
     }
 
     /* Start Time */
@@ -181,6 +197,12 @@ GeoFields::GeoFields (void):
         {"zonal_stats",         &zonal_stats,           "boolean whether to calculate and return zonal statistics for the region around the location being sampled"},
         {"slope_aspect",        &slope_aspect,          "boolean whether to calculate slope and aspect for the region around the location being sampled"},
         {"slope_scale_length",  &slope_scale_length,    "the size of the region (meters) to use when calculating the slope and aspect"},
+        {"footprint",           &footprint,             "boolean whether to calculate the area-weighted mean of the raster over a footprint centered on the location being sampled"},
+        {"footprint_shape",     &footprint_shape,       "shape of the footprint: rectangle or ellipse (an ellipse with equal length and width is a disc and needs no heading)"},
+        {"footprint_length",    &footprint_length,      "size of the footprint (meters) along the heading; the diameter of a disc; required when footprint is enabled"},
+        {"footprint_width",     &footprint_width,       "size of the footprint (meters) across the heading; required when footprint is enabled"},
+        {"footprint_heading",   &footprint_heading,     "name of the dataframe column that holds the heading of each point in degrees east of true north"},
+        {"footprint_min_coverage", &footprint_min_coverage, "fraction [0, 1] of the footprint that must fall on valid pixels, below which the footprint value is NaN"},
         {"with_flags",          &flags_file,            "boolean whether to include auxiliary information about the sampled pixel in the form of a 32-bit flag"},
         {"substr",              &url_substring,         "substring filter for rasters to be sampled; the raster will only be sampled if the name of the raster includes the provided substring (useful for datasets that have multiple rasters for a given geolocation to be sampled)"},
         {"use_poi_time",        &use_poi_time,          "overrides the 'closest_time' setting (or provides one if not set) with the time associated with the point of interest being sampled"},
@@ -492,4 +514,43 @@ void convertFromLua(lua_State* L, int index, GeoFields::single_sample_option_t& 
             default: throw RunTimeException(CRITICAL, RTE_FAILURE, "Unknown single sample option: %d", v);
         }
     }
+}
+
+/*----------------------------------------------------------------------------
+ * convertToJson - GeoFields::footprint_shape_t
+ *----------------------------------------------------------------------------*/
+string convertToJson(const GeoFields::footprint_shape_t& v)
+{
+    switch(v)
+    {
+        case GeoFields::FOOTPRINT_RECTANGLE:    return "\"rectangle\"";
+        case GeoFields::FOOTPRINT_ELLIPSE:      return "\"ellipse\"";
+        default: throw RunTimeException(CRITICAL, RTE_FAILURE, "Unknown footprint shape: %d", static_cast<int>(v));
+    }
+}
+
+/*----------------------------------------------------------------------------
+ * convertToLua - GeoFields::footprint_shape_t
+ *----------------------------------------------------------------------------*/
+int convertToLua(lua_State* L, const GeoFields::footprint_shape_t& v)
+{
+    switch(v)
+    {
+        case GeoFields::FOOTPRINT_RECTANGLE:    lua_pushstring(L, "rectangle"); break;
+        case GeoFields::FOOTPRINT_ELLIPSE:      lua_pushstring(L, "ellipse");   break;
+        default: throw RunTimeException(CRITICAL, RTE_FAILURE, "Unknown footprint shape: %d", static_cast<int>(v));
+    }
+
+    return 1;
+}
+
+/*----------------------------------------------------------------------------
+ * convertFromLua - GeoFields::footprint_shape_t
+ *----------------------------------------------------------------------------*/
+void convertFromLua(lua_State* L, int index, GeoFields::footprint_shape_t& v)
+{
+    const char* str = LuaObject::getLuaString(L, index);
+    if      (StringLib::match(str, "rectangle"))    v = GeoFields::FOOTPRINT_RECTANGLE;
+    else if (StringLib::match(str, "ellipse"))      v = GeoFields::FOOTPRINT_ELLIPSE;
+    else throw RunTimeException(CRITICAL, RTE_FAILURE, "Unknown footprint shape: %s", str);
 }

@@ -41,6 +41,8 @@
 #include "CredentialStore.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <uuid/uuid.h>
 #include <cpl_conv.h>
 
@@ -74,6 +76,10 @@ GdalRaster::GdalRaster(const RasterObject* _robj, const string& _fileName,
    pixelDyMeters(0),
    degDxFactor(0),
    degDyMeters(0),
+   srcGeographic(false),
+   srcSemiMajor(0),
+   srcEccSquared(0),
+   srcRadPerUnit(0),
    bbox       (),
    aoi_bbox   (), // override of parameters
    geoTransform(),
@@ -294,7 +300,7 @@ void GdalRaster::open(void)
 /*----------------------------------------------------------------------------
  * samplePOI
  *----------------------------------------------------------------------------*/
-RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYears)
+RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYears, double headingDeg)
 {
     RasterSample* sample = NULL;
 
@@ -322,13 +328,66 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
         double x = poi->getX();
         double y = poi->getY();
         double zt = z;
-        double t = epochYears;
-        int ok = 0;
-        if(!transf->Transform(1, &x, &y, &zt, &t, &ok) || !ok)
+
+        /*
+         * The footprint needs the local mapping from ground meters to pixels. Two more
+         * points, a known distance east and north (or south, away from a pole) of the
+         * point, go through the same transform in the same call, so the mapping holds
+         * for any raster projection and at the point itself.
+         */
+        bool   hasJacobian = false;
+        double jac[4] = {0.0, 0.0, 0.0, 0.0};
+        double pix[2] = {0.0, 0.0};
+        double stepNorth = FOOTPRINT_STEP_METERS;
+        int    npts = 1;
+        double xs[3] = {x, x, x};
+        double ys[3] = {y, y, y};
+        double zs[3] = {zt, zt, zt};
+        double ts[3] = {epochYears, epochYears, epochYears};
+        int    oks[3] = {0, 0, 0};
+        if(parms->footprint && srcGeographic)
+        {
+            const double lat    = y * srcRadPerUnit;
+            const double sinLat = std::sin(lat);
+            const double cosLat = std::cos(lat);
+            const double w      = std::sqrt(1.0 - (srcEccSquared * sinLat * sinLat));
+            const double primeVertical = srcSemiMajor / w;                                  // radius of curvature, east
+            const double meridional    = srcSemiMajor * (1.0 - srcEccSquared) / (w * w * w); // radius of curvature, north
+            if(cosLat > 1e-9)
+            {
+                if(lat > 0.0) stepNorth = -FOOTPRINT_STEP_METERS;
+                xs[1] = x + (FOOTPRINT_STEP_METERS / (primeVertical * cosLat) / srcRadPerUnit);
+                ys[2] = y + (stepNorth / meridional / srcRadPerUnit);
+                npts = 3;
+            }
+        }
+
+        /* The return value covers all points; only the point itself has to succeed here */
+        transf->Transform(npts, xs, ys, zs, ts, oks);
+        if(!oks[0])
             throw RunTimeException(CRITICAL, RTE_FAILURE, "Coordinates Transform failed for x,y,z,t (%lf, %lf, %lf, %lf)", poi->getX(), poi->getY(), poi->getZ(), epochYears);
+        x = xs[0];
+        y = ys[0];
+        zt = zs[0];
         poi->setX(x);
         poi->setY(y);
         poi->setZ(zt);
+
+        if((npts == 3) && oks[1] && oks[2])
+        {
+            /* Map units per ground meter, then pixels per ground meter through the inverse geotransform */
+            const double mxe = (xs[1] - x) / FOOTPRINT_STEP_METERS;
+            const double mye = (ys[1] - y) / FOOTPRINT_STEP_METERS;
+            const double mxn = (xs[2] - x) / stepNorth;
+            const double myn = (ys[2] - y) / stepNorth;
+            jac[0] = (invGeoTransform[1] * mxe) + (invGeoTransform[2] * mye);
+            jac[1] = (invGeoTransform[1] * mxn) + (invGeoTransform[2] * myn);
+            jac[2] = (invGeoTransform[4] * mxe) + (invGeoTransform[5] * mye);
+            jac[3] = (invGeoTransform[4] * mxn) + (invGeoTransform[5] * myn);
+            pix[0] = invGeoTransform[0] + (invGeoTransform[1] * x) + (invGeoTransform[2] * y);
+            pix[1] = invGeoTransform[3] + (invGeoTransform[4] * x) + (invGeoTransform[5] * y);
+            hasJacobian = std::isfinite(jac[0]) && std::isfinite(jac[1]) && std::isfinite(jac[2]) && std::isfinite(jac[3]);
+        }
 
         /*
          * Attempt to read raster only if it contains the point of interest.
@@ -356,6 +415,9 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
 
                 if(parms->slope_aspect)
                     computeSlopeAspect(poi, band, sample);
+
+                if(parms->footprint && hasJacobian)
+                    computeFootprint(pix, jac, headingDeg, band, sample);
             }
         }
         else
@@ -1258,6 +1320,408 @@ void GdalRaster::computeSlopeAspect(const OGRPoint* poi, GDALRasterBand* band, R
 
 
 /*----------------------------------------------------------------------------
+ * Footprint helpers
+ *
+ *  Exact overlap areas between raster pixels and a footprint, in pixel
+ *  coordinates. A rectangle on the ground is a parallelogram in pixel space and
+ *  an ellipse stays an ellipse, so both are described by the pixel-space images
+ *  a and b of their two half axes.
+ *----------------------------------------------------------------------------*/
+namespace
+{
+    struct FpPoint
+    {
+        double x;
+        double y;
+    };
+
+    double fpCross(const FpPoint& a, const FpPoint& b) { return (a.x * b.y) - (a.y * b.x); }
+    double fpDot  (const FpPoint& a, const FpPoint& b) { return (a.x * b.x) + (a.y * b.y); }
+
+    /* Sutherland-Hodgman clip of a convex polygon by the half plane a*x + b*y + c >= 0; returns the vertex count */
+    int fpClip(const FpPoint* in, int n, FpPoint* out, double a, double b, double c)
+    {
+        int m = 0;
+        if(n == 0) return 0;
+        FpPoint s = in[n - 1];
+        double ds = (a * s.x) + (b * s.y) + c;
+        for(int i = 0; i < n; i++)
+        {
+            const FpPoint e = in[i];
+            const double de = (a * e.x) + (b * e.y) + c;
+            if(de >= 0)
+            {
+                if(ds < 0)
+                {
+                    const double t = ds / (ds - de);
+                    out[m++] = {s.x + (t * (e.x - s.x)), s.y + (t * (e.y - s.y))};
+                }
+                out[m++] = e;
+            }
+            else if(ds >= 0)
+            {
+                const double t = ds / (ds - de);
+                out[m++] = {s.x + (t * (e.x - s.x)), s.y + (t * (e.y - s.y))};
+            }
+            s = e;
+            ds = de;
+        }
+        return m;
+    }
+
+    /* Shoelace area of a polygon */
+    double fpArea(const FpPoint* p, int n)
+    {
+        double area = 0.0;
+        for(int i = 0; i < n; i++) area += fpCross(p[i], p[(i + 1) % n]);
+        return 0.5 * std::fabs(area);
+    }
+
+    /* Extent [xl, xr] of a convex quadrilateral along the horizontal line at y; false if the line misses it */
+    bool fpChord(const FpPoint* q, double y, double& xl, double& xr)
+    {
+        xl = std::numeric_limits<double>::max();
+        xr = std::numeric_limits<double>::lowest();
+        int hits = 0;
+        for(int k = 0; k < 4; k++)
+        {
+            const FpPoint p0 = q[k];
+            const FpPoint p1 = q[(k + 1) & 3];
+            if((p0.y <= y && p1.y > y) || (p1.y <= y && p0.y > y))
+            {
+                const double x = p0.x + ((y - p0.y) / (p1.y - p0.y) * (p1.x - p0.x));
+                xl = std::min(xl, x);
+                xr = std::max(xr, x);
+                hits++;
+            }
+        }
+        return hits >= 2;
+    }
+
+    /* Signed area of the unit circle intersected with the triangle (origin, a, b) */
+    double fpCircleTriangle(const FpPoint& a, const FpPoint& b)
+    {
+        auto sector = [](const FpPoint& u, const FpPoint& v) { return 0.5 * std::atan2(fpCross(u, v), fpDot(u, v)); };
+
+        const double da2 = fpDot(a, a);
+        const double db2 = fpDot(b, b);
+        if(da2 <= 1.0 && db2 <= 1.0) return 0.5 * fpCross(a, b);
+
+        /* Crossings of the segment a + t*(b - a) with the circle */
+        const FpPoint d = {b.x - a.x, b.y - a.y};
+        const double qa = fpDot(d, d);
+        const double qb = 2.0 * fpDot(a, d);
+        const double qc = da2 - 1.0;
+        const double disc = (qb * qb) - (4.0 * qa * qc);
+        if(disc <= 0.0 || qa == 0.0) return sector(a, b);
+
+        const double sq = std::sqrt(disc);
+        const double t1 = (-qb - sq) / (2.0 * qa);
+        const double t2 = (-qb + sq) / (2.0 * qa);
+        auto at = [&](double t) { return FpPoint{a.x + (t * d.x), a.y + (t * d.y)}; };
+
+        if(da2 <= 1.0)                      // a inside, b outside
+        {
+            const FpPoint p = at(t2);
+            return (0.5 * fpCross(a, p)) + sector(p, b);
+        }
+        if(db2 <= 1.0)                      // a outside, b inside
+        {
+            const FpPoint p = at(t1);
+            return sector(a, p) + (0.5 * fpCross(p, b));
+        }
+        if(t1 >= 1.0 || t2 <= 0.0) return sector(a, b);    // both outside, no crossing within the segment
+
+        const FpPoint p1 = at(t1);
+        const FpPoint p2 = at(t2);
+        return sector(a, p1) + (0.5 * fpCross(p1, p2)) + sector(p2, b);
+    }
+
+    /* Validity test for the pixels of a window: a pixel is left out when it is not finite
+     * or equals the nodata value of the band; the tolerance is worked out once per window */
+    struct FpNodata
+    {
+        bool   test = false;    /* finite (or infinite) nodata value to compare against */
+        double nd   = 0.0;
+        double eps  = 0.0;
+
+        FpNodata(int hasNodata, double nodata)
+        {
+            test = hasNodata && !std::isnan(nodata);
+            nd   = nodata;
+            eps  = test ? std::max(1e-11, std::fabs(nodata) * 1e-6) : 0.0;
+        }
+
+        bool invalid(double v) const
+        {
+            return !std::isfinite(v) || (test && std::fabs(v - nd) <= eps);
+        }
+    };
+
+    /* Weighted sums over the valid pixels of the window that was read */
+    struct FpWindow
+    {
+        const double*       buf;
+        int                 x0;     /* window origin and size, in the footprint's local pixel frame */
+        int                 y0;
+        int                 nx;
+        int                 ny;
+        const FpNodata& nodata;
+        double              swz = 0.0;
+        double              sw  = 0.0;
+
+        /* caller keeps (i, j) inside the window */
+        void add(int i, int j, double w)
+        {
+            const double v = buf[(static_cast<size_t>(j - y0) * nx) + (i - x0)];
+            if(nodata.invalid(v)) return;
+            swz += w * v;
+            sw  += w;
+        }
+    };
+
+    /*
+     * Parallelogram with corners q: each pixel row is a strip. The pixels between the
+     * chords along the top and bottom of the strip lie wholly inside (the shape is
+     * convex), so only the pixels at the two ends of a row are clipped.
+     */
+    void fpRectangleWeights(const FpPoint* q, FpWindow& win)
+    {
+        double ymin = q[0].y;
+        double ymax = q[0].y;
+        for(int k = 1; k < 4; k++)
+        {
+            ymin = std::min(ymin, q[k].y);
+            ymax = std::max(ymax, q[k].y);
+        }
+        const int j0 = std::max(static_cast<int>(std::floor(ymin)), win.y0);
+        const int j1 = std::min(static_cast<int>(std::ceil(ymax)) - 1, win.y0 + win.ny - 1);
+        const int imin = win.x0;
+        const int imax = win.x0 + win.nx - 1;
+
+        double xlp;
+        double xrp;
+        bool okp = fpChord(q, j0, xlp, xrp);
+        for(int j = j0; j <= j1; j++)
+        {
+            double xln;
+            double xrn;
+            const bool okn = fpChord(q, j + 1.0, xln, xrn);
+
+            /* The part of the shape inside this row */
+            FpPoint s1[8];
+            FpPoint s2[8];
+            int n = fpClip(q, 4, s1, 0.0, 1.0, -static_cast<double>(j));
+            n = fpClip(s1, n, s2, 0.0, -1.0, j + 1.0);
+            if(n >= 3)
+            {
+                double x0 = s2[0].x;
+                double x1 = s2[0].x;
+                for(int k = 1; k < n; k++)
+                {
+                    x0 = std::min(x0, s2[k].x);
+                    x1 = std::max(x1, s2[k].x);
+                }
+                const int ia = std::max(static_cast<int>(std::floor(x0)), imin);
+                const int ib = std::min(static_cast<int>(std::ceil(x1)) - 1, imax);
+
+                /* Columns wholly inside: [fa, fb], empty unless both chords exist */
+                int fa = 1;
+                int fb = 0;
+                if(okp && okn)
+                {
+                    fa = static_cast<int>(std::ceil(std::max(xlp, xln)));
+                    fb = static_cast<int>(std::floor(std::min(xrp, xrn))) - 1;
+                }
+
+                for(int i = ia; i <= ib; i++)
+                {
+                    if(i >= fa && i <= fb)
+                    {
+                        win.add(i, j, 1.0);
+                        continue;
+                    }
+                    FpPoint t1[10];
+                    FpPoint t2[10];
+                    int m = fpClip(s2, n, t1, 1.0, 0.0, -static_cast<double>(i));
+                    m = fpClip(t1, m, t2, -1.0, 0.0, i + 1.0);
+                    if(m < 3) continue;
+                    const double w = fpArea(t2, m);
+                    if(w > 0.0) win.add(i, j, w);
+                }
+            }
+            xlp = xln;
+            xrp = xrn;
+            okp = okn;
+        }
+    }
+
+    /*
+     * Ellipse centered on c: mat maps a pixel offset from c into the frame where the
+     * ellipse is the unit circle, and one pixel has area detMat there. A pixel is a
+     * parallelogram in that frame, and its overlap with the circle has a closed form.
+     */
+    void fpEllipseWeights(const FpPoint& c, const double mat[4], double detMat, double hx, double hy, FpWindow& win)
+    {
+        const int i0 = std::max(static_cast<int>(std::floor(c.x - hx)), win.x0);
+        const int i1 = std::min(static_cast<int>(std::ceil(c.x + hx)) - 1, win.x0 + win.nx - 1);
+        const int j0 = std::max(static_cast<int>(std::floor(c.y - hy)), win.y0);
+        const int j1 = std::min(static_cast<int>(std::ceil(c.y + hy)) - 1, win.y0 + win.ny - 1);
+
+        auto unit = [&](double x, double y)
+        {
+            const double dx = x - c.x;
+            const double dy = y - c.y;
+            return FpPoint{(mat[0] * dx) + (mat[1] * dy), (mat[2] * dx) + (mat[3] * dy)};
+        };
+
+        /* Half diagonal of a pixel in the unit circle frame */
+        const double halfDiag = 0.5 * std::max(std::hypot(mat[0] + mat[1], mat[2] + mat[3]),
+                                               std::hypot(mat[0] - mat[1], mat[2] - mat[3]));
+
+        for(int j = j0; j <= j1; j++)
+        {
+            for(int i = i0; i <= i1; i++)
+            {
+                const FpPoint uc = unit(i + 0.5, j + 0.5);
+                const double rc = std::sqrt(fpDot(uc, uc));
+                if(rc >= 1.0 + halfDiag) continue;      // wholly outside
+
+                double w = 1.0;
+                if(rc > 1.0 - halfDiag)                 // may straddle the boundary
+                {
+                    const FpPoint k[4] = {unit(i, j), unit(i + 1.0, j), unit(i + 1.0, j + 1.0), unit(i, j + 1.0)};
+                    double area = 0.0;
+                    for(int e = 0; e < 4; e++) area += fpCircleTriangle(k[e], k[(e + 1) & 3]);
+                    w = std::fabs(area) / detMat;
+                    if(w <= 0.0) continue;
+                }
+                win.add(i, j, w);
+            }
+        }
+    }
+}
+
+/*----------------------------------------------------------------------------
+ * computeFootprint
+ *
+ *  Area-weighted mean of the band over a footprint centered on the point.
+ *    pix        - the point in continuous pixel coordinates (column, row)
+ *    jac        - 2x2 matrix, row major, from ground meters (east, north) at the
+ *                 point to pixels (column, row)
+ *    headingDeg - direction of the footprint length, degrees east of true north;
+ *                 not needed for a disc
+ *  The footprint size is in meters on the ground, so it does not depend on the
+ *  raster's resolution, projection or orientation. Pixels outside the raster and
+ *  nodata pixels count against the coverage.
+ *----------------------------------------------------------------------------*/
+void GdalRaster::computeFootprint(const double pix[2], const double jac[4], double headingDeg, GDALRasterBand* band, RasterSample* sample)
+{
+    try
+    {
+        sample->footprint.value    = std::numeric_limits<double>::quiet_NaN();
+        sample->footprint.coverage = 0.0;
+
+        const double length  = parms->footprint_length.value;
+        const double width   = parms->footprint_width.value;
+        const bool   ellipse = parms->footprint_shape.value == GeoFields::FOOTPRINT_ELLIPSE;
+        if(!(length > 0.0) || !(width > 0.0))
+            throw RunTimeException(DEBUG, RTE_FAILURE, "footprint length and width must be greater than zero");
+
+        /* A disc has no orientation; every other footprint needs the heading */
+        double heading = headingDeg;
+        if(!std::isfinite(heading))
+        {
+            if(ellipse && (length == width)) heading = 0.0;
+            else throw RunTimeException(DEBUG, RTE_FAILURE, "footprint needs a heading");
+        }
+
+        /* Unit vectors along and across the heading, as (east, north) */
+        const double hrad = heading * M_PI / 180.0;
+        const double ue = std::sin(hrad);
+        const double un = std::cos(hrad);
+        const double ve = un;
+        const double vn = -ue;
+
+        /* Work in a pixel frame with its origin near the point, to keep the arithmetic well conditioned */
+        const double ox = std::floor(pix[0]);
+        const double oy = std::floor(pix[1]);
+        const FpPoint c = {pix[0] - ox, pix[1] - oy};
+
+        /* Pixel-space images of the half length and half width */
+        const FpPoint a = {((jac[0] * ue) + (jac[1] * un)) * 0.5 * length, ((jac[2] * ue) + (jac[3] * un)) * 0.5 * length};
+        const FpPoint b = {((jac[0] * ve) + (jac[1] * vn)) * 0.5 * width,  ((jac[2] * ve) + (jac[3] * vn)) * 0.5 * width};
+        const double det = fpCross(a, b);
+        if(!std::isfinite(det) || det == 0.0)
+            throw RunTimeException(DEBUG, RTE_FAILURE, "footprint is degenerate in pixel space");
+
+        /* Bounding box of the footprint and its total area, in pixels */
+        const double hx = ellipse ? std::hypot(a.x, b.x) : (std::fabs(a.x) + std::fabs(b.x));
+        const double hy = ellipse ? std::hypot(a.y, b.y) : (std::fabs(a.y) + std::fabs(b.y));
+        const double total = (ellipse ? M_PI : 4.0) * std::fabs(det);
+
+        /* Window to read: the bounding box clipped to the raster, in the local frame */
+        const double rx0 = -ox;                                 // raster column 0
+        const double ry0 = -oy;
+        const double wx0 = std::max(std::floor(c.x - hx), rx0);
+        const double wy0 = std::max(std::floor(c.y - hy), ry0);
+        const double wx1 = std::min(std::ceil(c.x + hx), rx0 + static_cast<double>(xsize));    // exclusive
+        const double wy1 = std::min(std::ceil(c.y + hy), ry0 + static_cast<double>(ysize));
+        if(!(wx1 > wx0) || !(wy1 > wy0))
+            return;     // the footprint does not touch the raster: coverage stays zero
+
+        const double npix = (wx1 - wx0) * (wy1 - wy0);
+        if(npix > FOOTPRINT_MAX_PIXELS)
+            throw RunTimeException(DEBUG, RTE_FAILURE, "footprint covers too many pixels: %.0lf", npix);
+
+        const int nx = static_cast<int>(wx1 - wx0);
+        const int ny = static_cast<int>(wy1 - wy0);
+        vector<double> buf(static_cast<size_t>(nx) * ny);
+        GDALRasterIOExtraArg args;
+        INIT_RASTERIO_EXTRA_ARG(args);
+        readWithRetry(band, static_cast<int>(wx0 + ox), static_cast<int>(wy0 + oy), nx, ny, buf.data(), nx, ny, &args);
+
+        int hasNodata = FALSE;
+        const double nodata = band->GetNoDataValue(&hasNodata);
+        const FpNodata nodataTest(hasNodata, nodata);
+        FpWindow win = {buf.data(), static_cast<int>(wx0), static_cast<int>(wy0), nx, ny, nodataTest};
+
+        if(ellipse)
+        {
+            /* Inverse of [a b]: pixel offset -> unit circle frame */
+            const double mat[4] = {b.y / det, -b.x / det, -a.y / det, a.x / det};
+            fpEllipseWeights(c, mat, 1.0 / std::fabs(det), hx, hy, win);
+        }
+        else
+        {
+            const FpPoint q[4] = {{c.x - a.x - b.x, c.y - a.y - b.y},
+                                  {c.x + a.x - b.x, c.y + a.y - b.y},
+                                  {c.x + a.x + b.x, c.y + a.y + b.y},
+                                  {c.x - a.x + b.x, c.y - a.y + b.y}};
+            fpRectangleWeights(q, win);
+        }
+
+        /* Valid fraction of the whole footprint, including any part outside the raster */
+        const double coverage = std::min(1.0, win.sw / total);
+        sample->footprint.coverage = coverage;
+
+        /* The tolerance keeps a full footprint from failing a minimum coverage of one by rounding */
+        if((win.sw > 0.0) && ((coverage + 1e-9) >= parms->footprint_min_coverage.value))
+        {
+            /* Vertical shift if this band is the DEM, applied after the nodata test above */
+            const double vshift = isElevationBand(band) ? sample->verticalShift : 0.0;
+            sample->footprint.value = (win.swz / win.sw) + vshift;
+        }
+    }
+    catch (const RunTimeException& e)
+    {
+        mlog(e.level(), "Error computing footprint: %s", e.what());
+        /* Don't rethrow, pixel may have been sampled successfully but the footprint calculation failed */
+    }
+}
+
+
+/*----------------------------------------------------------------------------
  * nodataCheck – GDAL‑style mutating test
  *   Returns true  ⇢  sample->value is valid
  *   Returns false ⇢  sample->value is nodata (rewrites it to NaN)
@@ -1378,6 +1842,25 @@ void GdalRaster::createTransform(void)
     transf = OGRCreateCoordinateTransformation(&sourceCRS, &targetCRS, options);
     if(transf == NULL)
         throw RunTimeException(CRITICAL, RTE_FAILURE, "Failed to create coordinates transform");
+
+    /* Source ellipsoid, used by the footprint to step a known ground distance from a point */
+    srcGeographic = false;
+    if(sourceCRS.IsGeographic())
+    {
+        OGRErr errSemiMajor = OGRERR_NONE;
+        OGRErr errInvFlattening = OGRERR_NONE;
+        const double semiMajor = sourceCRS.GetSemiMajor(&errSemiMajor);
+        const double invFlattening = sourceCRS.GetInvFlattening(&errInvFlattening);
+        const double radPerUnit = sourceCRS.GetAngularUnits(static_cast<const char**>(NULL));
+        if((errSemiMajor == OGRERR_NONE) && (errInvFlattening == OGRERR_NONE) && (semiMajor > 0.0) && (radPerUnit > 0.0))
+        {
+            const double f = (invFlattening > 0.0) ? (1.0 / invFlattening) : 0.0;   // a sphere reports zero
+            srcSemiMajor  = semiMajor;
+            srcEccSquared = f * (2.0 - f);
+            srcRadPerUnit = radPerUnit;
+            srcGeographic = true;
+        }
+    }
 }
 
 /*----------------------------------------------------------------------------

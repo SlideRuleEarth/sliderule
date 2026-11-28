@@ -499,7 +499,7 @@ int RasterObject::luaBatchSamples(lua_State *L)
 }
 
 /*----------------------------------------------------------------------------
- * luaSamples - :sample(lon, lat, [height], [gps]) --> in|out
+ * luaSamples - :sample(lon, lat, [height], [gps], [heading]) --> in|out
  *----------------------------------------------------------------------------*/
 int RasterObject::luaSamples(lua_State *L)
 {
@@ -519,6 +519,7 @@ int RasterObject::luaSamples(lua_State *L)
         const double lat    = getLuaFloat(L, 3);
         const double height = getLuaFloat(L, 4, true, 0.0);
         const char* closest_time_str = getLuaString(L, 5, true, NULL);
+        const double heading = getLuaFloat(L, 6, true, std::numeric_limits<double>::quiet_NaN());
 
         /* Get gps closest time (overrides params provided closest time) */
         int64_t gps = 0;
@@ -529,7 +530,7 @@ int RasterObject::luaSamples(lua_State *L)
 
         /* Get samples */
         bool listvalid = true;
-        const point_info_t pinfo = {{lon, lat, height}, gps};
+        const point_info_t pinfo = {{lon, lat, height}, gps, heading};
         err = lua_obj->getSamples(pinfo, slist, NULL);
 
         if(err & SS_RESOURCE_LIMIT_ERROR)
@@ -698,6 +699,12 @@ void RasterObject::setLuaSamples(lua_State *L, const List<RasterSample*> &slist,
             LuaEngine::setAttrNum(L, "slope", sample->derivs.slopeDeg);
             LuaEngine::setAttrNum(L, "aspect", sample->derivs.aspectDeg);
             LuaEngine::setAttrNum(L, "slope_count", sample->derivs.count);
+        }
+
+        if(lua_obj->parms->footprint)
+        {
+            LuaEngine::setAttrNum(L, "footprint_value", sample->footprint.value);
+            LuaEngine::setAttrNum(L, "footprint_coverage", sample->footprint.coverage);
         }
 
         /* Add flags if enabled */

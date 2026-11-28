@@ -76,7 +76,7 @@ uint32_t GeoRaster::samplePointBands(const point_info_t& pinfo, sample_list_t& s
         if(oneBand)
         {
             OGRPoint ogrPoint(pinfo.point3d.x, pinfo.point3d.y, pinfo.point3d.z);
-            RasterSample* sample = raster.samplePOI(&ogrPoint, bands[0], epoch);
+            RasterSample* sample = raster.samplePOI(&ogrPoint, bands[0], epoch, pinfo.heading);
             if(sample) slist.add(sample);
         }
         else
@@ -85,7 +85,7 @@ uint32_t GeoRaster::samplePointBands(const point_info_t& pinfo, sample_list_t& s
             {
                 /* Must create OGRPoint for each bandNum, samplePOI projects it to raster CRS */
                 OGRPoint ogrPoint(pinfo.point3d.x, pinfo.point3d.y, pinfo.point3d.z);
-                RasterSample* sample = raster.samplePOI(&ogrPoint, bandNum, epoch);
+                RasterSample* sample = raster.samplePOI(&ogrPoint, bandNum, epoch, pinfo.heading);
                 if(sample) slist.add(sample);
             }
         }
