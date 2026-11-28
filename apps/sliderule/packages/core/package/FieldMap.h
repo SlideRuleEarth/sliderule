@@ -366,11 +366,15 @@ void FieldMap<T>::fromLua (lua_State* L, int index)
                 {
                     const char* key = LuaObject::getLuaString(L, -2);
                     entry.field = new T;
+
+                    /* Populate the field before the map takes ownership of it: if the field
+                     * rejects its value the field is deleted below, and the map must not be
+                     * left holding the freed pointer */
+                    convertFromLua(L, -1, *entry.field);
                     if(!fields.add(key, entry))
                     {
                         throw RunTimeException(CRITICAL, RTE_FAILURE, "failed to add entry <%s> to column fields", key);
                     }
-                    convertFromLua(L, -1, *entry.field);
                 }
                 catch(const RunTimeException& e)
                 {
