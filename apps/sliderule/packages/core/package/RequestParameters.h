@@ -132,6 +132,7 @@ class RequestParameters: public LuaObject, public FieldMap<Field>
 
         #ifdef __geo__
         const GeoFields* geoFields(const char* key) const;
+        bool footprintNeedsHeading(const char* column) const;
         #endif
 
         virtual void fromLua (lua_State* L, int index) override;

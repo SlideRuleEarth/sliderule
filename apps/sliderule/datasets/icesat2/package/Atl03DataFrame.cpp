@@ -140,7 +140,8 @@ Atl03DataFrame::Atl03DataFrame (lua_State* L, const char* beam_str, Atl03Paramet
     useYapc006(parms->stages[Icesat2Parameters::STAGE_YAPC] && (parms->yapc.version.value == 0) && (parms->granuleFields.version.value == 6)),
     useYapc007(parms->stages[Icesat2Parameters::STAGE_YAPC] && (parms->yapc.version.value == 0) && (parms->granuleFields.version.value >= 7)),
     useSignalClass(parms->atl03SignalClass.anyDisabled()),
-    useGeoid(parms->datum.value == MathLib::EGM08)
+    useGeoid(parms->datum.value == MathLib::EGM08),
+    useTrackHeading(parms->footprintNeedsHeading(GeoFields::TRACK_HEADING))
 {
     /* Set Optional PhoREAL Columns */
     if(parms->stages[Icesat2Parameters::STAGE_PHOREAL])
@@ -166,6 +167,12 @@ Atl03DataFrame::Atl03DataFrame (lua_State* L, const char* beam_str, Atl03Paramet
     if(useSignalClass)
     {
         addColumn("atl03_signal_class", &atl03_signal_class,"ATL03 signal classification of photon; included for atl03 signal classification", false);
+    }
+
+    /* Set Optional Track Heading Column (only when a raster footprint is oriented by it) */
+    if(useTrackHeading)
+    {
+        addColumn(GeoFields::TRACK_HEADING,        &track_heading,     "Heading of the ground track (degrees east of north), from the ATL03 spacecraft velocity; included for raster footprints", false);
     }
 
     /* Set Optional ATL24 Columns */
@@ -813,6 +820,9 @@ void* Atl03DataFrame::subsettingThread (void* parm)
             const double sc_v3 = atl03.velocity_sc[sc_v_offset + 2];
             const float spacecraft_velocity = static_cast<float>(sqrt((sc_v1*sc_v1) + (sc_v2*sc_v2) + (sc_v3*sc_v3)));
 
+            /* Calculate Track Heading: velocity_sc is (east, north, up) as seen by an observer on the ground */
+            const float track_heading = static_cast<float>(atan2(sc_v1, sc_v2) * 180.0 / M_PI);
+
             /* Calculate Background Rate */
             while((background_index < (atl03.bckgrd_rate.size - 1)) &&
                   (atl03.bckgrd_delta_time[background_index + 1] <= atl03.segment_delta_time[current_segment]))
@@ -857,6 +867,12 @@ void* Atl03DataFrame::subsettingThread (void* parm)
             if(df->useSignalClass)
             {
                 df->atl03_signal_class.append(atl03_signal_class);
+            }
+
+            /* Add Optional Track Heading */
+            if(df->useTrackHeading)
+            {
+                df->track_heading.append(track_heading);
             }
 
             /* Add Optional ATL08 Data */

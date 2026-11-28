@@ -436,6 +436,29 @@ const GeoFields* RequestParameters::geoFields(const char* key) const
 {
     return &samplers[key];
 }
+
+/*----------------------------------------------------------------------------
+ * footprintNeedsHeading
+ *
+ *  True if any raster sampler of the request orients a footprint with the
+ *  named heading column, so a dataframe source can provide it only when used.
+ *  A disc has no direction and does not count.
+ *----------------------------------------------------------------------------*/
+bool RequestParameters::footprintNeedsHeading(const char* column) const
+{
+    Dictionary<FieldMap<GeoFields>::entry_t>::Iterator iter(samplers.fields);
+    for(int i = 0; i < iter.length; i++)
+    {
+        const GeoFields* geo = iter[i].value.field;
+        const bool is_disc = (geo->footprint_shape.value == GeoFields::FOOTPRINT_ELLIPSE) &&
+                             (geo->footprint_length.value == geo->footprint_width.value);
+        if(geo->footprint.value && !is_disc && (geo->footprint_heading.value == column))
+        {
+            return true;
+        }
+    }
+    return false;
+}
 #endif
 
 /*----------------------------------------------------------------------------

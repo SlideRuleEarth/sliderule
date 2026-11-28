@@ -76,6 +76,7 @@ class Atl03DataFrame: public GeoDataFrame
         FieldColumn<float>          solar_elevation;                // degrees
         FieldColumn<float>          background_rate;                // PE per second
         FieldColumn<float>          spacecraft_velocity;            // meters per second
+        FieldColumn<float>          track_heading;                  // degrees east of north; only present when a raster footprint uses it
         FieldColumn<int8_t>         atl03_cnf;                      // ATL03 confidence level
         FieldColumn<int8_t>         quality_ph;                     // ATL03 photon quality
         FieldColumn<uint32_t>       ph_index;                       // ATL03 photon index for the track
@@ -235,6 +236,7 @@ class Atl03DataFrame: public GeoDataFrame
         bool                useYapc007;
         bool                useSignalClass;
         bool                useGeoid;
+        bool                useTrackHeading;
 
         /*--------------------------------------------------------------------
          * Methods

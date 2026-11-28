@@ -120,6 +120,7 @@ class Atl06DataFrame: public GeoDataFrame
         FieldColumn<float>       r_eff;
         FieldColumn<float>       tide_ocean;
         FieldColumn<int32_t>     n_fit_photons;
+        FieldColumn<float>       track_heading;     // seg_azimuth under the common heading name; only present when a raster footprint uses it
 
         /* DataFrame MetaData */
         FieldElement<uint8_t>    spot;
@@ -136,6 +137,7 @@ class Atl06DataFrame: public GeoDataFrame
         Atl06Parameters*    parms;
         H5Object*           hdf06;
         const char*         beam;
+        bool                useTrackHeading;
 
         /*--------------------------------------------------------------------
          * Methods
