@@ -331,13 +331,15 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
 
         /*
          * The footprint needs the local mapping from ground meters to pixels. Two more
-         * points, a known distance east and north (or south, away from a pole) of the
-         * point, go through the same transform in the same call, so the mapping holds
-         * for any raster projection and at the point itself.
+         * points, a known distance east or west and north or south of the point, go
+         * through the same transform in the same call, so the mapping holds for any
+         * raster projection and at the point itself. The steps go toward the equator
+         * and toward the prime meridian, away from the poles and the antimeridian.
          */
         bool   hasJacobian = false;
         double jac[4] = {0.0, 0.0, 0.0, 0.0};
         double pix[2] = {0.0, 0.0};
+        double stepEast  = FOOTPRINT_STEP_METERS;
         double stepNorth = FOOTPRINT_STEP_METERS;
         int    npts = 1;
         double xs[3] = {x, x, x};
@@ -356,7 +358,8 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
             if(cosLat > 1e-9)
             {
                 if(lat > 0.0) stepNorth = -FOOTPRINT_STEP_METERS;
-                xs[1] = x + (FOOTPRINT_STEP_METERS / (primeVertical * cosLat) / srcRadPerUnit);
+                if(x > 0.0)   stepEast  = -FOOTPRINT_STEP_METERS;
+                xs[1] = x + (stepEast / (primeVertical * cosLat) / srcRadPerUnit);
                 ys[2] = y + (stepNorth / meridional / srcRadPerUnit);
                 npts = 3;
             }
@@ -376,8 +379,8 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
         if((npts == 3) && oks[1] && oks[2])
         {
             /* Map units per ground meter, then pixels per ground meter through the inverse geotransform */
-            const double mxe = (xs[1] - x) / FOOTPRINT_STEP_METERS;
-            const double mye = (ys[1] - y) / FOOTPRINT_STEP_METERS;
+            const double mxe = (xs[1] - x) / stepEast;
+            const double mye = (ys[1] - y) / stepEast;
             const double mxn = (xs[2] - x) / stepNorth;
             const double myn = (ys[2] - y) / stepNorth;
             jac[0] = (invGeoTransform[1] * mxe) + (invGeoTransform[2] * mye);
