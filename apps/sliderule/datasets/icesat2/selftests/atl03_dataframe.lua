@@ -365,6 +365,92 @@ runner.unittest("ATL06 Surface Fitter - Signal Classification", function()
 
 end, {"long"})
 
+-- Self Test --
+
+-- A raster sampler that needs a footprint heading makes atl03x provide the column
+-- track_heading: the direction of the ground track in degrees east of true north, from
+-- the spacecraft velocity, carried through the surface fit. The ATL06 product stores the
+-- same direction as seg_azimuth, so the two are compared on the same granule and beam.
+runner.unittest("ATL03 DataFrame - Track Heading", function()
+
+    local poly = {
+        { lon = -45.0, lat = 59.5 },
+        { lon = -44.0, lat = 59.5 },
+        { lon = -44.0, lat = 60.0 },
+        { lon = -45.0, lat = 60.0 },
+        { lon = -45.0, lat = 59.5 }
+    }
+
+    local parms = icesat2.parms03({
+        srt = 3,
+        cnf = 4,
+        poly = poly,
+        fit = {maxi = 5},
+        resource = "ATL03_20200303180710_10390603_007_01.h5",
+        samples = {dem = {asset = "usgs3dep-1meter-dem", footprint = true, footprint_length = 40, footprint_width = 11}}
+    }, nil, "icesat2")
+
+    local atl03h5 = h5coro.object(asset_name, parms["resource"])
+    local atl03df = icesat2.atl03x("gt3r", parms, atl03h5, nil, nil, core.EVENTQ)
+    atl03df:run(icesat2.fit(parms))
+    atl03df:run(core.TERMINATE)
+
+    runner.assert(atl03df:finished(120000), "timed out creating dataframe", true)
+    runner.assert(atl03df:inerror() == false, "dataframe encountered error")
+    runner.assert(atl03df["track_heading"] ~= nil, "column missing: track_heading", true)
+
+    local parms06 = icesat2.parms06({
+        srt = 3,
+        cnf = 4,
+        poly = poly,
+        resource = "ATL06_20200303180710_10390603_007_01.h5"
+    }, nil, "icesat2")
+
+    local atl06h5 = h5coro.object(asset_name, parms06["resource"])
+    local atl06df = icesat2.atl06x("gt3r", parms06, atl06h5, core.EVENTQ)
+
+    runner.assert(atl06df:waiton(120000), "timed out creating dataframe", true)
+    runner.assert(atl06df:inerror() == false, "dataframe encountered error")
+
+    -- both are in along-track order: pair each fit with the nearest ATL06 segment within 10 meters
+    local matched, max_diff = 0, 0
+    local j, n06 = 1, atl06df:numrows()
+    for i = 1, atl03df:numrows() do
+        local x = atl03df["x_atc"][i]
+        while j < n06 and math.abs(atl06df["x_atc"][j + 1] - x) <= math.abs(atl06df["x_atc"][j] - x) do
+            j = j + 1
+        end
+        local heading = atl03df["track_heading"][i]
+        local azimuth = atl06df["seg_azimuth"][j]
+        if n06 > 0 and math.abs(atl06df["x_atc"][j] - x) <= 10.0 and heading == heading and azimuth == azimuth then
+            local diff = math.abs(heading - azimuth)
+            if diff > 180 then diff = 360 - diff end
+            if diff > max_diff then max_diff = diff end
+            matched = matched + 1
+        end
+    end
+    print(string.format("track_heading against seg_azimuth: %d of %d fits matched, largest difference %.4f degrees", matched, atl03df:numrows(), max_diff))
+
+    -- 1822 of 1825 fits matched and the largest difference was 0.0000 degrees when this was written
+    runner.assert(matched > 1000, string.format("too few fits matched to ATL06 segments: %d", matched))
+    runner.assert(max_diff < 0.01, string.format("track_heading differs from seg_azimuth by %.4f degrees", max_diff))
+
+    -- without a footprint the column is not added
+    local plain = icesat2.parms03({
+        srt = 3,
+        cnf = 4,
+        poly = poly,
+        fit = {maxi = 5},
+        resource = "ATL03_20200303180710_10390603_007_01.h5"
+    }, nil, "icesat2")
+    local plaindf = icesat2.atl03x("gt3r", plain, atl03h5, nil, nil, core.EVENTQ)
+    plaindf:run(icesat2.fit(plain))
+    plaindf:run(core.TERMINATE)
+    runner.assert(plaindf:finished(120000), "timed out creating dataframe", true)
+    runner.assert(plaindf:numcols() == atl03df:numcols() - 1, string.format("incorrect number of columns: %d against %d", plaindf:numcols(), atl03df:numcols()))
+
+end)
+
 -- Report Results --
 
 runner.report()
