@@ -78,8 +78,10 @@ local expAspect = 243.43494882292202  -- downslope toward -(0.25, 0.125), CW fro
 -- planar_ramp_nannodata_1m.tif holds the same pixels with nodata flagged as NaN.
 -- planar_ramp_nanholes_1m.tif holds NaN in the same pixels but keeps nodata = -9999, so the
 -- NaN pixels are not flagged by the nodata value; a NaN pixel is never a valid height.
--- All three encodings must give identical results.
-local nodataFiles = {"planar_ramp_nodata_1m.tif", "planar_ramp_nannodata_1m.tif", "planar_ramp_nanholes_1m.tif"}
+-- planar_ramp_infnodata_1m.tif holds -inf in the same pixels with nodata flagged as -inf; a
+-- comparison against an infinite nodata value must not reject the finite pixels.
+-- All four encodings must give identical results.
+local nodataFiles = {"planar_ramp_nodata_1m.tif", "planar_ramp_nannodata_1m.tif", "planar_ramp_nanholes_1m.tif", "planar_ramp_infnodata_1m.tif"}
 
 local function openRaster(name, samples)
     local f = io.open(dirpath.."../data/"..name, "rb")
@@ -112,6 +114,7 @@ runner.unittest("Slope With Nodata In Window", function()
             local slope_count = tbl[1]["slope_count"]
             print(string.format("%s slope_scale_length = %4d  value: %.6f  slope: %.9f  aspect: %.9f  slope_count: %d", name, length, tbl[1]["value"], slope, aspect, slope_count))
 
+            runner.assert(tbl[1]["value"] == tbl[1]["value"], string.format("%s: the point value at a valid pixel is nan", name))
             runner.assert(slope_count == count, string.format("slope_count = %d, expected = %d", slope_count, count))
             runner.assert(math.abs(slope - expSlope) < sigma, string.format("slope = %f, expected = %f, error = %f", slope, expSlope, math.abs(slope - expSlope)))
             runner.assert(math.abs(aspect - expAspect) < sigma, string.format("aspect = %f, expected = %f, error = %f", aspect, expAspect, math.abs(aspect - expAspect)))

@@ -1014,13 +1014,14 @@ namespace
 {
     struct WindowNodata
     {
-        bool   test = false;    /* finite (or infinite) nodata value to compare against */
+        bool   test = false;    /* finite nodata value to compare against */
         double nd   = 0.0;
         double eps  = 0.0;
 
         WindowNodata(int hasNodata, double nodata)
         {
-            test = hasNodata && !std::isnan(nodata);
+            /* a NaN or infinite nodata value needs no comparison: such pixels are not finite */
+            test = hasNodata && std::isfinite(nodata);
             nd   = nodata;
             eps  = test ? std::max(1e-11, std::fabs(nodata) * 1e-6) : 0.0;
         }
@@ -1350,8 +1351,9 @@ bool GdalRaster::nodataCheck(RasterSample* sample, GDALRasterBand* band)
     if (std::isnan(nd))
         return !std::isnan(v);
 
+    /* An infinite nodata value is matched exactly: a tolerance scaled by it would match every pixel */
     const double eps = std::max(1e-11, std::fabs(nd) * 1e-6);
-    if (std::fabs(v - nd) <= eps)
+    if (std::isinf(nd) ? (v == nd) : (std::fabs(v - nd) <= eps))
     {
         /* Replace sample's nodata value with NaN */
         v = std::numeric_limits<double>::quiet_NaN();
@@ -1371,6 +1373,10 @@ bool GdalRaster::isNodata(const double& v, const double& nd)
     /* NaN-as-nodata: only NaN pixels are nodata */
     if (std::isnan(nd))
         return std::isnan(v);
+
+    /* An infinite nodata value is matched exactly: a tolerance scaled by it would match every pixel */
+    if (std::isinf(nd))
+        return v == nd;
 
     const double eps = std::max(1e-11, std::fabs(nd) * 1e-6);
     return std::fabs(v - nd) <= eps;
