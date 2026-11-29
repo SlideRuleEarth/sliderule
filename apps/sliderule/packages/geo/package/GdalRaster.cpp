@@ -365,9 +365,10 @@ RasterSample* GdalRaster::samplePOI(OGRPoint* poi, int bandNum, double epochYear
             }
         }
 
-        /* The return value covers all points; only the point itself has to succeed here */
-        transf->Transform(npts, xs, ys, zs, ts, oks);
-        if(!oks[0])
+        /* The return value covers all points. Without a footprint there is one point and the
+         * check is the same as before; with a footprint only the point itself has to succeed */
+        const int allOk = transf->Transform(npts, xs, ys, zs, ts, oks);
+        if(!oks[0] || ((npts == 1) && !allOk))
             throw RunTimeException(CRITICAL, RTE_FAILURE, "Coordinates Transform failed for x,y,z,t (%lf, %lf, %lf, %lf)", poi->getX(), poi->getY(), poi->getZ(), epochYears);
         x = xs[0];
         y = ys[0];
@@ -1444,13 +1445,14 @@ namespace
      * or equals the nodata value of the band; the tolerance is worked out once per window */
     struct FpNodata
     {
-        bool   test = false;    /* finite (or infinite) nodata value to compare against */
+        bool   test = false;    /* finite nodata value to compare against */
         double nd   = 0.0;
         double eps  = 0.0;
 
         FpNodata(int hasNodata, double nodata)
         {
-            test = hasNodata && !std::isnan(nodata);
+            /* a NaN or infinite nodata value needs no comparison: such pixels are not finite */
+            test = hasNodata && std::isfinite(nodata);
             nd   = nodata;
             eps  = test ? std::max(1e-11, std::fabs(nodata) * 1e-6) : 0.0;
         }
