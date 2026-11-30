@@ -15,7 +15,7 @@ lon = -121.5
 lat = 45.5
 
 tile = "/vsis3/climate-and-sustainability/gem-15/p40_m130/wm122s45"
-fileTime = 1474726678
+fileTime = 1372204818
 
 expected = {
     "gem15-dsm":     (1210.9531536102, tile + "/dsm/zall/mosaic.tif"),

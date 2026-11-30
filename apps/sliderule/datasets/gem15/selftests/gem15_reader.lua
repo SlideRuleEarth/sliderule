@@ -18,8 +18,8 @@ end
 local elevation_tolerance = 1.0e-3
 local sigma = 1.0e-9
 
--- product creation time of the tiles (STAC item datetime 2026-09-29T14:17:40Z) in GPS seconds
-local expTime = 1474726678
+-- nominal acquisition time of the tiles (2023-07-01T00:00:00Z, set in utils/index_maker.py) in GPS seconds
+local expTime = 1372204818
 
 local path = "/vsis3/climate-and-sustainability/gem-15/"
 

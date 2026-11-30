@@ -19,7 +19,8 @@
 # The index holds one feature per tile with the fields
 #   id        cell id, e.g. wm122s45 (west edge -122, south edge 45)
 #   group     10x10 degree directory, e.g. p40_m130
-#   datetime  STAC item datetime (product creation time, not acquisition time)
+#   datetime  nominal acquisition time of the source imagery (NOMINAL_DATETIME);
+#             the STAC item datetime is the product creation time and is not used
 # The raster file paths are derived from these fields on the server:
 #   <asset path>/<group>/<id>/{dsm,dtm}/zall/mosaic.tif
 #
@@ -34,6 +35,11 @@ from osgeo import gdal
 
 DEFAULT_ITEMS = "https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/items.ndjson"
 HREF_PREFIX = "https://storage.googleapis.com/climate-and-sustainability/gem-15/"
+
+# GEM-15 publishes no acquisition dates per tile or per pixel. The source imagery
+# was acquired through 2024, and most tiles come mainly from 2022-2024 imagery, so
+# every tile gets the middle of that period as its sample time.
+NOMINAL_DATETIME = "2023-07-01T00:00:00Z"
 
 def cell_edges(cell_id):
     """wm122s45 -> (-122, 45); w15sm35 -> (15, -35)"""
@@ -74,7 +80,7 @@ def main(src, dst):
         ring = [[lon, lat], [lon + 1, lat], [lon + 1, lat + 1], [lon, lat + 1], [lon, lat]]
         features.append({
             "type": "Feature",
-            "properties": {"id": cell, "group": group, "datetime": props["datetime"]},
+            "properties": {"id": cell, "group": group, "datetime": NOMINAL_DATETIME},
             "geometry": {"type": "Polygon", "coordinates": [ring]},
         })
 
