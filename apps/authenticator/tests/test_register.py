@@ -14,7 +14,7 @@ parms = {
     "response_types": ['code'],
     "auth_method": 'none',
     "challenge_method": 'S256',
-    "scope": 'sliderule::access'
+    "scope": 'sliderule:access'
 }
 
 # #######################

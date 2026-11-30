@@ -78,7 +78,7 @@ def test_nominal():
 def test_invalid_state():
     rqst = build_query_request('/auth/github/callback', login() | {"state": "bogus"})
     rsps = lambda_gateway(rqst, None)
-    assert rsps['statusCode'] == 500
+    assert rsps['statusCode'] == 400
 
 #
 # Test Invalid Session
@@ -90,7 +90,7 @@ def test_invalid_session():
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)
-    assert rsps['statusCode'] == 500
+    assert rsps['statusCode'] == 302
 
 #
 # Test Invalid Redirect
@@ -102,7 +102,7 @@ def test_invalid_redirect():
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)
-    assert rsps['statusCode'] == 500
+    assert rsps['statusCode'] == 400
 
 #
 # Test GitHub Error
@@ -115,7 +115,7 @@ def test_github_error():
     assert rsps['statusCode'] == 302
     assert 'error' in redirect_parms
     assert 'code' not in redirect_parms
-    assert 'state' not in redirect_parms
+    assert 'state' in redirect_parms
 
 #
 # Test Missing Code
@@ -128,4 +128,4 @@ def test_missing_code():
     assert rsps['statusCode'] == 302
     assert 'error' in redirect_parms
     assert 'code' not in redirect_parms
-    assert 'state' not in redirect_parms
+    assert 'state' in redirect_parms

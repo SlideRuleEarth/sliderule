@@ -98,7 +98,7 @@ def test_invalid_session():
     session = login()
     rqst = build_query_request('/auth/github/token', session | {"client_id": "bogus"})
     rsps = lambda_gateway(rqst, None)
-    assert rsps['statusCode'] == 500
+    assert rsps['statusCode'] == 401
 
 #
 # Test Invalid Code
