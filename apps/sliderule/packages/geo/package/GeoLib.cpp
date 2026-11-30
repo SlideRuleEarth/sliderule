@@ -531,7 +531,7 @@ int GeoLib::TIFFImage::luaConvertToBMP (lua_State* L)
             const double* _raster = reinterpret_cast<double*>(lua_obj->raster);
             uint32_t* data = new uint32_t [num_elements];
             double minval =  std::numeric_limits<double>::max();
-            double maxval =  std::numeric_limits<double>::min();
+            double maxval =  std::numeric_limits<double>::lowest();
             for(uint32_t i = 0; i < num_elements; i++)
             {
                 if(_raster[i] < minval) minval = _raster[i];
