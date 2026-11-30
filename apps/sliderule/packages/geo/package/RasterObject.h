@@ -46,6 +46,8 @@
 #include "RasterFileDictionary.h"
 #include "core.h"
 
+#include <limits>
+
 /******************************************************************************
  * RASTER OBJECT CLASS
  ******************************************************************************/
@@ -72,10 +74,11 @@ class RasterObject: public LuaObject
             factory_f   create;
         } factory_t;
 
-        typedef struct
+        typedef struct PointInfo
         {
             MathLib::point_3d_t point3d;
             int64_t             gps;        // gps time of the point in milliseconds, 0 if not set
+            double              heading = std::numeric_limits<double>::quiet_NaN(); // heading of the point (degrees east of true north) for footprint sampling, NaN if not set
         } point_info_t;
 
         typedef struct
@@ -144,6 +147,11 @@ class RasterObject: public LuaObject
         bool hasSpatialDerivs(void) const
         {
             return parms->slope_aspect;
+        }
+
+        bool hasFootprint(void) const
+        {
+            return parms->footprint;
         }
 
         const GeoFields* getGeoParms(void) const

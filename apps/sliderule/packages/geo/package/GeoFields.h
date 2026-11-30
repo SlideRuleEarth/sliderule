@@ -75,6 +75,7 @@ class GeoFields: public FieldMap<Field>
 
         static const char* PARMS;
         static const char* DEFAULT_KEY;
+        static const char* TRACK_HEADING;   // default name of the dataframe column that orients a footprint
 
         static const char* NEARESTNEIGHBOUR_ALGO_STR;
         static const char* BILINEAR_ALGO_STR;
@@ -118,6 +119,11 @@ class GeoFields: public FieldMap<Field>
             SINGLE_SAMPLE_MEDIAN = 6
         } single_sample_option_t;
 
+        typedef enum {
+            FOOTPRINT_RECTANGLE = 0,
+            FOOTPRINT_ELLIPSE = 1
+        } footprint_shape_t;
+
         /*--------------------------------------------------------------------
         * Data
         *--------------------------------------------------------------------*/
@@ -130,6 +136,12 @@ class GeoFields: public FieldMap<Field>
         FieldElement<bool>                      zonal_stats {false};
         FieldElement<bool>                      slope_aspect {false};
         FieldElement<int>                       slope_scale_length {0};
+        FieldElement<bool>                      footprint {false};
+        FieldElement<footprint_shape_t>         footprint_shape {FOOTPRINT_RECTANGLE};
+        FieldElement<double>                    footprint_length {0.0}; // meters along the heading, no default: must be supplied
+        FieldElement<double>                    footprint_width {0.0};  // meters across the heading, no default: must be supplied
+        FieldElement<string>                    footprint_heading {TRACK_HEADING};
+        FieldElement<double>                    footprint_min_coverage {0.9};
         FieldElement<bool>                      flags_file {false};
         FieldElement<string>                    url_substring;
         FieldElement<bool>                      use_poi_time {false};
@@ -184,8 +196,13 @@ string convertToJson(const GeoFields::single_sample_option_t& v);
 int convertToLua(lua_State* L, const GeoFields::single_sample_option_t& v);
 void convertFromLua(lua_State* L, int index, GeoFields::single_sample_option_t& v);
 
+string convertToJson(const GeoFields::footprint_shape_t& v);
+int convertToLua(lua_State* L, const GeoFields::footprint_shape_t& v);
+void convertFromLua(lua_State* L, int index, GeoFields::footprint_shape_t& v);
+
 inline uint32_t toEncoding(GeoFields::bbox_t& v) { (void)v; return Field::OBJECT; };
 inline uint32_t toEncoding(GeoFields::sampling_algo_t& v) { (void)v; return Field::INT32; }
 inline uint32_t toEncoding(GeoFields::single_sample_option_t& v) { (void)v; return Field::INT32; };
+inline uint32_t toEncoding(GeoFields::footprint_shape_t& v) { (void)v; return Field::INT32; };
 
 #endif  /* __geo_fields__ */

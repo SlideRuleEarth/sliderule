@@ -83,6 +83,9 @@ class GdalRaster
 
         static const int NO_BAND = 0;
 
+        static constexpr double FOOTPRINT_STEP_METERS = 10.0;   /* ground step used to measure the local meters-to-pixels mapping */
+        static constexpr double FOOTPRINT_MAX_PIXELS  = 4.0e6;  /* largest window read for one footprint */
+
         /*--------------------------------------------------------------------
          * Typedefs
          *--------------------------------------------------------------------*/
@@ -116,7 +119,7 @@ class GdalRaster
 
         virtual           ~GdalRaster     (void);
         void               open           (void);
-        RasterSample*      samplePOI      (OGRPoint* poi, int bandNum, double epochYears);
+        RasterSample*      samplePOI      (OGRPoint* poi, int bandNum, double epochYears, double headingDeg);
         static double      pointEpoch     (int64_t gps_ms);   /* coordinate epoch (decimal year) of a point's gps time, HUGE_VAL if the point has no time */
         RasterSubset*      subsetAOI      (OGRPolygon* poly, int bandNum);
         uint8_t*           getPixels      (uint32_t ulx, uint32_t uly, uint32_t _xsize, uint32_t _ysize, int bandNum);
@@ -173,6 +176,11 @@ class GdalRaster
         double          degDxFactor;
         double          degDyMeters;
 
+        bool            srcGeographic;      /* source CRS is geographic, so ground offsets in meters can be formed for the footprint */
+        double          srcSemiMajor;       /* source ellipsoid semi-major axis (meters) */
+        double          srcEccSquared;      /* source ellipsoid first eccentricity squared */
+        double          srcRadPerUnit;      /* radians per angular unit of the source CRS */
+
         bbox_t          bbox;
         bbox_t          aoi_bbox; // override of parameters
         double          geoTransform[6];
@@ -198,6 +206,7 @@ class GdalRaster
         void        resamplePixel        (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        computeZonalStats    (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        computeSlopeAspect   (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
+        void        computeFootprint     (const double pix[2], const double jac[4], double headingDeg, GDALRasterBand* band, RasterSample* sample);
         void        createTransform      (void);
         int         radius2pixels        (int radiusMeters, double lat) const;
 

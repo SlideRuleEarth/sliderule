@@ -121,6 +121,9 @@ bool DataFrameSampler::Runner::run (GeoDataFrame* dataframe)
         {
             sampler->robj->setCRS(frame_crs);
 
+            // set the heading of each point for this raster's footprint
+            populateHeadings(points, dataframe, 0, sampler->geoparms);
+
             // sample the rasters
             sampler->robj->getSamples(points, sampler->samples);
 
@@ -212,6 +215,13 @@ int DataFrameSampler::luaSample (lua_State* L)
         for(sampler_info_t* sampler: samplers)
         {
             sampler->robj->setCRS(frame_crs);
+
+            // set the heading of each point for this raster's footprint
+            start_i = 0;
+            for(GeoDataFrame* dataframe: dataframes)
+            {
+                start_i += populateHeadings(points, dataframe, start_i, sampler->geoparms);
+            }
 
             // sample the rasters
             sampler->robj->getSamples(points, sampler->samples);
@@ -354,6 +364,52 @@ long DataFrameSampler::populatePoints (vector<point_info_t>& points, GeoDataFram
 }
 
 /*----------------------------------------------------------------------------
+ * populateHeadings
+ *
+ *  A footprint other than a disc is oriented by a heading, which the request
+ *  names as a column of the dataframe (degrees east of true north). Each raster
+ *  can name its own column, so the headings are set before each raster is sampled.
+ *----------------------------------------------------------------------------*/
+long DataFrameSampler::populateHeadings (vector<point_info_t>& points, GeoDataFrame* dataframe, long start_i, const GeoFields& geoparms)
+{
+    const long num_rows = dataframe->length();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    // a disc does not need a heading
+    const bool is_disc = (geoparms.footprint_shape.value == GeoFields::FOOTPRINT_ELLIPSE) &&
+                         (geoparms.footprint_length.value == geoparms.footprint_width.value);
+    const bool needs_heading = geoparms.footprint.value && !is_disc;
+
+    // find the heading column, which may be single or double precision
+    const FieldColumn<double>* heading_f64 = NULL;
+    const FieldColumn<float>* heading_f32 = NULL;
+    if(needs_heading)
+    {
+        const char* name = geoparms.footprint_heading.value.c_str();
+        const FieldUntypedColumn* column = dataframe->getColumn(name, true);
+        heading_f64 = dynamic_cast<const FieldColumn<double>*>(column);
+        heading_f32 = dynamic_cast<const FieldColumn<float>*>(column);
+        if(!heading_f64 && !heading_f32)
+        {
+            mlog(WARNING, "Footprint heading column <%s> %s; footprint values that need a heading will be NaN",
+                 name, column ? "is not a float or double column" : "not found in dataframe");
+        }
+    }
+
+    // populate heading
+    for(long i = 0; i < num_rows; i++)
+    {
+        double heading = nan;
+        if(heading_f64) heading = (*heading_f64)[i];
+        else if(heading_f32) heading = static_cast<double>((*heading_f32)[i]);
+        points[start_i + i].heading = heading;
+    }
+
+    // return number of points set
+    return num_rows;
+}
+
+/*----------------------------------------------------------------------------
  * populateMultiColumns
  *----------------------------------------------------------------------------*/
 long DataFrameSampler::populateMultiColumns (sampler_info_t* sampler, const Dictionary<uint16_t>& band_index, GeoDataFrame* dataframe, long start_i)
@@ -402,6 +458,15 @@ long DataFrameSampler::populateMultiColumns (sampler_info_t* sampler, const Dict
         scount_column   = new FieldColumn<FieldList<uint32_t>>(Field::NESTED_LIST);
         slope_column    = new FieldColumn<FieldList<double>>(Field::NESTED_LIST);
         aspect_column   = new FieldColumn<FieldList<double>>(Field::NESTED_LIST);
+    }
+
+    // create footprint columns
+    FieldColumn<FieldList<double>>* fpvalue_column = NULL;
+    FieldColumn<FieldList<double>>* fpcoverage_column = NULL;
+    if(sampler->robj->hasFootprint())
+    {
+        fpvalue_column      = new FieldColumn<FieldList<double>>(Field::NESTED_LIST);
+        fpcoverage_column   = new FieldColumn<FieldList<double>>(Field::NESTED_LIST);
     }
 
     // iterate over each sample in a vector of lists of samples
@@ -482,6 +547,21 @@ long DataFrameSampler::populateMultiColumns (sampler_info_t* sampler, const Dict
             assert(slope_column);   slope_column->append(slope_list);
             assert(aspect_column);  aspect_column->append(aspect_list);
         }
+
+        // populate footprint fields
+        if(sampler->robj->hasFootprint())
+        {
+            FieldList<double> fpvalue_list;
+            FieldList<double> fpcoverage_list;
+            for(int j = 0; j < slist->length(); j++)
+            {
+                const RasterSample* sample = slist->get(j);
+                fpvalue_list.append(sample->footprint.value);
+                fpcoverage_list.append(sample->footprint.coverage);
+            }
+            assert(fpvalue_column);     fpvalue_column->append(fpvalue_list);
+            assert(fpcoverage_column);  fpcoverage_column->append(fpcoverage_list);
+        }
     }
 
     // add new columns to dataframe
@@ -500,6 +580,8 @@ long DataFrameSampler::populateMultiColumns (sampler_info_t* sampler, const Dict
     if(scount_column)   dataframe->addExistingColumn(FString("%s.deriv.count",  sampler->rkey).c_str(), scount_column,  "Number of pixels read to calculate slope and aspect");
     if(slope_column)    dataframe->addExistingColumn(FString("%s.deriv.slope",  sampler->rkey).c_str(), slope_column,   "The calculated slope at the location being sampled");
     if(aspect_column)   dataframe->addExistingColumn(FString("%s.deriv.aspect", sampler->rkey).c_str(), aspect_column,  "The calculated aspect at the location being sampled; the compass azimuth of the downslope direction in degrees clockwise from north, NaN where the surface is flat");
+    if(fpvalue_column)      dataframe->addExistingColumn(FString("%s.footprint.value",    sampler->rkey).c_str(), fpvalue_column,     "Area-weighted mean of the raster over the footprint centered on the location being sampled; NaN where the coverage is below the requested minimum or a needed heading is missing");
+    if(fpcoverage_column)   dataframe->addExistingColumn(FString("%s.footprint.coverage", sampler->rkey).c_str(), fpcoverage_column,  "Fraction of the footprint area that fell on valid pixels of the raster");
 
     // return number of values added
     return dataframe->length();
@@ -554,6 +636,15 @@ long DataFrameSampler::populateColumns (sampler_info_t* sampler, const Dictionar
         scount_column   = new FieldColumn<uint32_t>;
         slope_column    = new FieldColumn<double>;
         aspect_column   = new FieldColumn<double>;
+    }
+
+    // create footprint columns
+    FieldColumn<double>* fpvalue_column = NULL;
+    FieldColumn<double>* fpcoverage_column = NULL;
+    if(sampler->robj->hasFootprint())
+    {
+        fpvalue_column      = new FieldColumn<double>;
+        fpcoverage_column   = new FieldColumn<double>;
     }
 
     // iterate over each sample in a vector of lists of samples
@@ -659,6 +750,13 @@ long DataFrameSampler::populateColumns (sampler_info_t* sampler, const Dictionar
                 assert(slope_column);   slope_column->append(sample->derivs.slopeDeg);
                 assert(aspect_column);  aspect_column->append(sample->derivs.aspectDeg);
             }
+
+            // populate footprint fields
+            if(sampler->robj->hasFootprint())
+            {
+                assert(fpvalue_column);     fpvalue_column->append(sample->footprint.value);
+                assert(fpcoverage_column);  fpcoverage_column->append(sample->footprint.coverage);
+            }
         }
         else
         {
@@ -731,6 +829,13 @@ long DataFrameSampler::populateColumns (sampler_info_t* sampler, const Dictionar
                 assert(slope_column);   slope_column->append(0);
                 assert(aspect_column);  aspect_column->append(0);
             }
+
+            // populate footprint fields
+            if(sampler->robj->hasFootprint())
+            {
+                assert(fpvalue_column);     fpvalue_column->append(std::numeric_limits<double>::quiet_NaN());
+                assert(fpcoverage_column);  fpcoverage_column->append(0);
+            }
         }
     }
 
@@ -750,6 +855,8 @@ long DataFrameSampler::populateColumns (sampler_info_t* sampler, const Dictionar
     if(scount_column)   dataframe->addExistingColumn(FString("%s.deriv.count",  sampler->rkey).c_str(), scount_column,  "Number of pixels read to calculate slope and aspect");
     if(slope_column)    dataframe->addExistingColumn(FString("%s.deriv.slope",  sampler->rkey).c_str(), slope_column,   "The calculated slope at the location being sampled");
     if(aspect_column)   dataframe->addExistingColumn(FString("%s.deriv.aspect", sampler->rkey).c_str(), aspect_column,  "The calculated aspect at the location being sampled; the compass azimuth of the downslope direction in degrees clockwise from north, NaN where the surface is flat");
+    if(fpvalue_column)      dataframe->addExistingColumn(FString("%s.footprint.value",    sampler->rkey).c_str(), fpvalue_column,     "Area-weighted mean of the raster over the footprint centered on the location being sampled; NaN where the coverage is below the requested minimum or a needed heading is missing");
+    if(fpcoverage_column)   dataframe->addExistingColumn(FString("%s.footprint.coverage", sampler->rkey).c_str(), fpcoverage_column,  "Fraction of the footprint area that fell on valid pixels of the raster");
 
     // return number of values added
     return dataframe->length();

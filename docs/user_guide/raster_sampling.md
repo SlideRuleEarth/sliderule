@@ -22,6 +22,12 @@ To request raster sampling, the `samples` parameter must be populated as a dicti
         - `zonal_stats`: boolean whether to calculate and return zonal statistics for the region around the location being sampled
         - `slope_aspect`: boolean whether to calculate slope and aspect for the region around the location being sampled
         - `slope_scale_length`: the size of the region in meters to use when calculating the slope and aspect
+        - `footprint`: boolean whether to calculate the area-weighted mean of the raster over a footprint centered on the location being sampled
+        - `footprint_shape`: shape of the footprint, "rectangle" (default) or "ellipse"; an ellipse with equal length and width is a disc
+        - `footprint_length`: size of the footprint in meters along the heading; the diameter of a disc; required when `footprint` is set
+        - `footprint_width`: size of the footprint in meters across the heading; required when `footprint` is set
+        - `footprint_heading`: name of the DataFrame column that holds the heading of each point in degrees east of true north (default "track_heading"); not used for a disc
+        - `footprint_min_coverage`: fraction, from 0 to 1, of the footprint that must fall on valid pixels (default 0.9); the footprint value is NaN below it
         - `with_flags`: boolean whether to include auxiliary information about the sampled pixel in the form of a 32-bit flag
         - `t0`: start time for filtering rasters to be sampled (format %Y-%m-%dT%H:%M:%SZ, e.g. 2018-10-13T00:00:00Z)
         - `t1`: stop time for filtering rasters to be sampled (format %Y-%m-%dT%H:%M:%SZ, e.g. 2018-10-13T00:00:00Z)
@@ -89,6 +95,32 @@ The slope and aspect derivative columns added to a GeoDataFrame for each sampled
 - __"slope_count"__: number of pixels read to calculate slope and aspect
 - __"slope"__: the calculated slope at the location being sampled
 - __"aspect"__: the calculated aspect at the location being sampled; the compass azimuth of the downslope direction in degrees clockwise from north, in [0, 360), and NaN where the surface is flat
+
+The footprint columns added to a GeoDataFrame for each sampled raster dataset are:
+
+- __"footprint.value"__: the area-weighted mean of the raster over the footprint. It is NaN when the coverage is below `footprint_min_coverage`, and when the footprint needs a heading that the point does not have.
+- __"footprint.coverage"__: the fraction of the footprint area that fell on valid pixels, from 0 to 1. The coverage is 0 when the footprint could not be calculated at all.
+
+The footprint is a rectangle or an ellipse centered on the point being sampled, not on the pixel that contains the point. The length and width are in meters on the ground, so the same request gives the same footprint on any raster, whatever the pixel size, projection or orientation of the raster. Each pixel is weighted by the exact area of the pixel that lies inside the footprint. Nodata, NaN and infinite pixels are left out of the mean. Those pixels, and any part of the footprint that lies outside the raster, lower the coverage. When a dataset is made of tiles, the footprint is calculated on each tile separately, so a footprint that crosses the edge of a tile loses coverage there. A footprint that would cover more than 4 million pixels is not calculated. The points being sampled must be in a geographic coordinate reference system, as the points of every ICESat-2 and GEDI endpoint are; for points in a projected system the footprint is not calculated.
+
+The footprint columns are returned by the x-series (DataFrame) endpoints; the older s-series and p-series endpoints do not return them. With `force_single_sample` set to "mean" or "median" the footprint columns, like the other sample columns, should be ignored. The footprint settings of a raster are checked when the request is read: `footprint` needs a `footprint_length` and a `footprint_width` greater than zero, and `footprint_min_coverage` must be from 0 to 1. A raster whose settings fail the check is left out of an x-series request: the DataFrame is returned without any columns for that raster, and no error is returned to the user.
+
+The heading gives the direction of the footprint length, in degrees east of true north. The heading is read from the DataFrame column named by `footprint_heading`. The `atl06x` endpoint provides a "track_heading" column from the ATL06 `seg_azimuth`. The `atl03x` endpoint provides a "track_heading" column from the ATL03 spacecraft velocity, for photons and for surface fits. Both add the column only when a footprint in the request uses it. With other endpoints a disc can be used, because a disc needs no heading; a rectangle returns NaN unless the DataFrame has the named column.
+
+The footprint is calculated for elevation bands only. When the pixels are small compared with the footprint, the footprint value is the mean height of the terrain under the footprint. When a pixel is as large as the footprint or larger, the footprint covers only a few pixels and the footprint value approaches the value of the pixel that contains the point; the "Bilinear" algorithm for the "value" column can then be the better estimate of the height at the point. Both can be requested together.
+
+The footprint differs from zonal statistics. Zonal statistics are centered on the pixel that contains the point, use a radius of a whole number of pixels, and count every pixel inside the radius equally. The footprint is centered on the point itself, is sized in meters, can be oriented, and weights pixels by area.
+
+For example, this request returns the mean of a 1 meter DEM over the 40 meter by 11 meter area along the ground track that a 40 meter ICESat-2 surface fit covers:
+
+```python
+    parms = {
+        "fit": {},
+        "samples": {
+            "dem": {"asset": "usgs3dep-1meter-dem", "footprint": True, "footprint_length": 40, "footprint_width": 11}
+        }
+    }
+```
 
 ## Providing your own catalog
 

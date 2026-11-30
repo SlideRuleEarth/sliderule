@@ -75,12 +75,13 @@ class GeoIndexedRaster: public RasterObject
             OGRPoint                       point;
             int64_t                        pointIndex;    // index to the user provided list of points to sample
             double                         epoch;         // coordinate epoch of the point (decimal year), HUGE_VAL if the point has no time
+            double                         heading;       // heading of the point (degrees east of true north), NaN if not set
             vector<RasterSample*>     bandSample;    // vector of samples for each band
             vector<uint8_t>           bandSampleReturned; // multiple rasters may share the same sample,
                                                                // these flags are used to avoid returning the same sample, if set a copy of the sample is returned
             uint32_t                       ssErrors;      // sampling errors
 
-            PointSample(const OGRPoint& _point, int64_t _pointIndex, double _epoch);
+            PointSample(const OGRPoint& _point, int64_t _pointIndex, double _epoch, double _heading);
             PointSample(const PointSample& ps);
 
         } point_sample_t;
@@ -142,6 +143,7 @@ class GeoIndexedRaster: public RasterObject
             int64_t            pointIndex;    // index to the user provided list of points to sample
             GroupOrdering*     groupList;     // all raster groups that intersect with this point
             double             epoch;         // coordinate epoch of the point (decimal year), HUGE_VAL if the point has no time
+            double             heading;       // heading of the point (degrees east of true north), NaN if not set
         } point_groups_t;
 
         /* Samples collector thread info used by batch sampling code */

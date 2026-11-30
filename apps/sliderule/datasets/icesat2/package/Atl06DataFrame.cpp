@@ -124,8 +124,15 @@ Atl06DataFrame::Atl06DataFrame (lua_State* L, const char* beam_str, Atl06Paramet
     outQ(NULL),
     parms(_parms),
     hdf06(_hdf06),
-    beam(StringLib::duplicate(beam_str))
+    beam(StringLib::duplicate(beam_str)),
+    useTrackHeading(parms->footprintNeedsHeading(GeoFields::TRACK_HEADING))
 {
+    /* Set Optional Track Heading Column (only when a raster footprint is oriented by it) */
+    if(useTrackHeading)
+    {
+        addColumn(GeoFields::TRACK_HEADING, &track_heading, "Heading of the ground track (degrees east of north); the ATL06 seg_azimuth under the name raster footprints use", false);
+    }
+
     /* Optional Output Queue (for messages) */
     if(outq_name) outQ = new Publisher(outq_name);
 
@@ -279,6 +286,7 @@ void* Atl06DataFrame::subsettingThread (void* parm)
             df->h_li_sigma.append(atl06.h_li_sigma[segment] != numeric_limits<float>::max() ? atl06.h_li_sigma[segment] : numeric_limits<float>::quiet_NaN());
             df->sigma_geo_h.append(atl06.sigma_geo_h[segment] != numeric_limits<float>::max() ? atl06.sigma_geo_h[segment] : numeric_limits<float>::quiet_NaN());
             df->seg_azimuth.append(atl06.seg_azimuth[segment] != numeric_limits<float>::max() ? atl06.seg_azimuth[segment] : numeric_limits<float>::quiet_NaN());
+            if(df->useTrackHeading) df->track_heading.append(atl06.seg_azimuth[segment] != numeric_limits<float>::max() ? atl06.seg_azimuth[segment] : numeric_limits<float>::quiet_NaN());
             df->dh_fit_dx.append(atl06.dh_fit_dx[segment] != numeric_limits<float>::max() ? atl06.dh_fit_dx[segment] : numeric_limits<float>::quiet_NaN());
             df->h_robust_sprd.append(atl06.h_robust_sprd[segment] != numeric_limits<float>::max() ? atl06.h_robust_sprd[segment] : numeric_limits<float>::quiet_NaN());
             df->w_surface_window_final.append(atl06.w_surface_window_final[segment] != numeric_limits<float>::max() ? atl06.w_surface_window_final[segment] : numeric_limits<float>::quiet_NaN());

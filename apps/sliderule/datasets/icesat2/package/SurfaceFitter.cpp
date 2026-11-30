@@ -121,6 +121,10 @@ bool SurfaceFitter::run (GeoDataFrame* dataframe)
     FieldColumn<float>*     rms_misfit      = new FieldColumn<float>;
     FieldColumn<float>*     h_sigma         = new FieldColumn<float>;
 
+    // create track heading column, only when the photons carry one (a raster footprint asked for it)
+    const bool has_track_heading = df.getColumn(GeoFields::TRACK_HEADING, true) != NULL;
+    FieldColumn<float>*     track_heading   = has_track_heading ? new FieldColumn<float> : NULL;
+
     // create new ancillary dataframe columns
     Dictionary<GeoDataFrame::ancillary_t>* ancillary_columns = NULL;
     GeoDataFrame::createAncillaryColumns(&ancillary_columns, parms->atl03BckgrdFields);
@@ -191,6 +195,7 @@ bool SurfaceFitter::run (GeoDataFrame* dataframe)
                 n_fit_photons->append(static_cast<uint32_t>(result.n_fit_photons));
                 rms_misfit->append(result.rms_misfit);
                 h_sigma->append(result.h_sigma);
+                if(track_heading) track_heading->append(df.track_heading[i0 + (num_photons / 2)]);
 
                 // populate ancillary columns
                 GeoDataFrame::populateAncillaryColumns(ancillary_columns, df, i0, num_photons);
@@ -234,6 +239,7 @@ bool SurfaceFitter::run (GeoDataFrame* dataframe)
     dataframe->addExistingColumn("n_fit_photons",           n_fit_photons,      "Number of photons used in final elevation calculation");
     dataframe->addExistingColumn("rms_misfit",              rms_misfit,         "RMS of the differences between the fitted line and actual photons");
     dataframe->addExistingColumn("h_sigma",                 h_sigma,            "Uncertainty of the estimated mean height");
+    if(track_heading) dataframe->addExistingColumn(GeoFields::TRACK_HEADING, track_heading, "Heading of the ground track (degrees east of north) at the middle photon of the extent");
 
     // install ancillary columns into dataframe
     GeoDataFrame::addAncillaryColumns (ancillary_columns, dataframe);

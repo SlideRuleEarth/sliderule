@@ -38,6 +38,8 @@
 
 #include "OsApi.h"
 
+#include <limits>
+
 /******************************************************************************
  * RASTER SAMPLE CLASS
  ******************************************************************************/
@@ -70,6 +72,12 @@ public:
         double aspectDeg;
     } derivs;
 
+    struct footprint_t
+    {
+        double value;       // area-weighted mean of the raster over the footprint, NaN if not available
+        double coverage;    // fraction of the footprint area on valid pixels, [0, 1]
+    } footprint;
+
    RasterSample(double _time, double _fileId, double _verticalShift = 0.0):
     value(0),
     time(_time),
@@ -85,7 +93,9 @@ public:
           .mad = 0.0},
     derivs{.count = 0,
            .slopeDeg = 0.0,
-           .aspectDeg = 0.0}
+           .aspectDeg = 0.0},
+    footprint{.value = std::numeric_limits<double>::quiet_NaN(),
+              .coverage = 0.0}
     {
     }
 
@@ -96,6 +106,7 @@ public:
         bandName = sample.bandName;
         stats = sample.stats;
         derivs = sample.derivs;
+        footprint = sample.footprint;
     }
 
     string toString(void) const
@@ -103,8 +114,10 @@ public:
         char buffer[1024];
         snprintf(buffer, sizeof(buffer), "time: %.2lf, value: %.2lf, verticalShift: %.2lf, fileId: %lu, flags: %u, \
                                           stats: {count: %u, min: %.2lf, max: %.2lf, mean: %.2lf, median: %.2lf, stdev: %.2lf, mad: %.2lf}, \
-                                          slope_aspect: { count: %u, slope: %.2lf, aspect: %.2lf}",
-                time, value, verticalShift, fileId, flags, stats.count, stats.min, stats.max, stats.mean, stats.median, stats.stdev, stats.mad, derivs.count, derivs.slopeDeg, derivs.aspectDeg);
+                                          slope_aspect: { count: %u, slope: %.2lf, aspect: %.2lf}, \
+                                          footprint: { value: %.2lf, coverage: %.3lf}",
+                time, value, verticalShift, fileId, flags, stats.count, stats.min, stats.max, stats.mean, stats.median, stats.stdev, stats.mad, derivs.count, derivs.slopeDeg, derivs.aspectDeg,
+                footprint.value, footprint.coverage);
         return string(buffer);
     }
 
