@@ -413,7 +413,7 @@ LuaEndpoint::endpoint_t LuaEndpoint::loadLuaScript (Request* request, LuaEngine*
  *----------------------------------------------------------------------------*/
 void LuaEndpoint::captureRequest (Request* request, const endpoint_t& endpoint, EventLib::tlm_input_t& tlm)
 {
-    mlog(endpoint.log_level, "%s %s (%s): %s", verb2str(request->verb), request->resource, content2str(request->content_type), request->body);
+    mlog(endpoint.log_level, "%s %s (%s)", verb2str(request->verb), request->resource, content2str(request->content_type));
     if(endpoint.request_parameters && endpoint.request_parameters->pointsInPolygon.value > 0)
     {
         const MathLib::coord_t& coord = endpoint.request_parameters->polygon[0];
