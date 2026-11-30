@@ -45,12 +45,41 @@ Parameters:
 Resources:
 
   ############################
+  # Lambda Log Groups
+  ############################
+
+  ScheduleLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-schedule'
+      RetentionInDays: 30
+
+  DestroyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-destroy'
+      RetentionInDays: 30
+
+  GatewayLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-gateway'
+      RetentionInDays: 30
+
+  S3AccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-s3access'
+      RetentionInDays: 30
+
+  ############################
   # Lambda Functions
   ############################
 
   # Schedule Lambda Function
   ScheduleLambda:
     Type: AWS::Lambda::Function
+    DependsOn: ScheduleLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-schedule'
       Runtime: python3.13
@@ -66,6 +95,7 @@ Resources:
   # Destroy Lambda Function
   DestroyLambda:
     Type: AWS::Lambda::Function
+    DependsOn: DestroyLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-destroy'
       Role: !GetAtt GatewayRole.Arn
@@ -83,6 +113,7 @@ Resources:
   # Gateway Lambda Function
   GatewayLambda:
     Type: AWS::Lambda::Function
+    DependsOn: GatewayLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       Role: !GetAtt GatewayRole.Arn
@@ -116,6 +147,7 @@ Resources:
   # S3 Access Lambda Function
   S3AccessLambda:
     Type: AWS::Lambda::Function
+    DependsOn: S3AccessLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-s3access'
       Role: !GetAtt S3AccessRole.Arn

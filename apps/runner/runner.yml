@@ -580,9 +580,17 @@ Resources:
   ## Runner Lambda/Gateway
   ##
 
+  # Gateway Lambda Log Group
+  GatewayLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-gateway'
+      RetentionInDays: 30
+
   # Gateway Lambda Function
   GatewayLambda:
     Type: AWS::Lambda::Function
+    DependsOn: GatewayLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       Role: !GetAtt LambdaExecutionRole.Arn

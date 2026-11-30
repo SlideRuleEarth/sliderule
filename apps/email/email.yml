@@ -112,13 +112,13 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-support'
-      RetentionInDays: 90
+      RetentionInDays: 30
 
   UsersLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-users'
-      RetentionInDays: 90
+      RetentionInDays: 30
 
   # =========================================================================
   # IAM -- least-privilege execution role for the SUPPORT Lambda.

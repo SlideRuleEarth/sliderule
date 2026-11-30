@@ -117,9 +117,17 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:s3:::${ProjectBucket}/${UsersFilename}"
 
+  # Lambda Log Group
+  GitHubOAuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-gateway'
+      RetentionInDays: 30
+
   # Lambda Function
   GitHubOAuthLambda:
     Type: AWS::Lambda::Function
+    DependsOn: GitHubOAuthLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       Description: !Sub 'Login handler for SlideRule'
