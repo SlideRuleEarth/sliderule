@@ -38,10 +38,10 @@ USERS_FILENAME = os.environ["USERS_FILENAME"]
 
 # Scopes for org roles
 ALLOWED_SCOPES = {
-    "guest":        {"sliderule:access", "monitor:access"},
-    "affiliate":    {"sliderule:access", "monitor:access", "provisioner:access"},
-    "member":       {"sliderule:access", "monitor:access", "provisioner:access", "runner:access"},
-    "developer":    {"sliderule:access", "monitor:access", "provisioner:access", "runner:access", "sliderule:admin"},
+    "guest":        {"sliderule:access"},
+    "affiliate":    {"sliderule:access", "provisioner:access"},
+    "member":       {"sliderule:access", "provisioner:access", "runner:access", "monitor:access"},
+    "developer":    {"sliderule:access", "provisioner:access", "runner:access", "monitor:access", "sliderule:admin"},
 }
 
 # Default maximum nodes for org roles

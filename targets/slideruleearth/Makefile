@@ -769,7 +769,7 @@ certbot-build: ## create the certbot lambda zipfile
 		-v $(CERTBOT_STAGE_DIR):/host \
 		--user $(shell id -u):$(shell id -g) \
 		--entrypoint /bin/bash \
-		public.ecr.aws/lambda/python:3.11 \
+		public.ecr.aws/lambda/python:3.13 \
 		-c "pip install --target /host/package certbot certbot-dns-route53"
 	cp $(ROOT)/apps/certbot/main.py $(CERTBOT_STAGE_DIR)/package/
 	cd $(CERTBOT_STAGE_DIR)/package/ && zip -r -q $(CERTBOT_STAGE_DIR)/$(CERTBOT_ZIPFILE) . -x "*__pycache__*"
