@@ -13,9 +13,9 @@ properties:
   version:
     type: string
     description: Deployed container image version.
-  is_public:
+  allow_anonymous:
     type: string
-    description: Whether the cluster is publicly accessible ("true" or "false").
+    description: Whether the cluster allows anonymous access ("true" or "false").
   node_capacity:
     type: string
     description: Configured node capacity.

@@ -114,9 +114,9 @@ Deploys a cluster, either stand-alone or as user capacity (when `--user_service`
 * - Option
   - Default
   - Description
-* - `--is_public <true|false>`
+* - `--allow_anonymous <true|false>`
   - `false`
-  - Whether the cluster is publicly accessible. Must be the string `true` to make the cluster public; any other value is treated as `false`.
+  - Whether the cluster allows anonymous access. Must be the string `true` to allow; any other value is treated as `false`.
 * - `--node_capacity <int>`
   - `1`
   - Number of nodes to deploy.
@@ -146,7 +146,7 @@ sliderule-provisioner deploy --cluster mycluster --node_capacity 4 --spot_capaci
 sliderule-provisioner deploy --user_service
 
 # deploy a public cluster running a specific release
-sliderule-provisioner deploy --is_public true --version v4.5.0
+sliderule-provisioner deploy --allow_anonymous true --version v4.5.0
 ```
 
 (cmd-extend)=
@@ -225,8 +225,8 @@ Reports the status of a cluster. The output is a concise summary; fields that ha
   - Number of nodes currently running.
 * - `version`
   - Version of SlideRule running on the cluster.
-* - `is_public`
-  - Whether the cluster is publicly accessible.
+* - `allow_anonymous`
+  - Whether the cluster allows anonymous access.
 * - `node_capacity`
   - Number of nodes the cluster was deployed with.
 * - `spot_capacity`

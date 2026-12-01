@@ -11,7 +11,7 @@ additionalProperties:
       type: integer
     version:
       type: string
-    is_public:
+    allow_anonymous:
       type: string
     node_capacity:
       type: string

@@ -131,7 +131,6 @@ AWS_REGION = us-west-2
 CONTAINER_REGISTRY = $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
 
 PUBLIC_IP ?= 127.0.0.1
-IS_PUBLIC ?= false
 NODE_CAPACITY ?= 1
 TTL ?= 60
 

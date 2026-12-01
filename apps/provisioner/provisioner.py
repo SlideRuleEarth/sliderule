@@ -251,7 +251,7 @@ def populate_user_data(script, rqst, service, parms=None):
     """
     content = Template(open(script).read()).safe_substitute(os.environ | {
         "VERSION": rqst["version"],
-        "IS_PUBLIC": json.dumps(rqst["is_public"]),
+        "ALLOW_ANONYMOUS": json.dumps(rqst["allow_anonymous"]),
         "CLUSTER": rqst["cluster"],
         "SERVICE": service,
         **( parms if isinstance(parms, dict) else {} )
@@ -401,7 +401,7 @@ def validate_request(event, info):
         "node_capacity": node_capacity,
         "spot_capacity": spot_capacity,
         "ttl": ttl,
-        "is_public": body.get("is_public", False),
+        "allow_anonymous": body.get("allow_anonymous", False),
         "version": body.get("version", "latest"),
         'branch': body.get("branch", "main")
     }
@@ -437,7 +437,7 @@ def deploy_handler(rqst, kind):
         # build parameters for stack creation
         state["parms"] = [
             {"ParameterKey": "Version", "ParameterValue": rqst["version"]},
-            {"ParameterKey": "IsPublic", "ParameterValue": json.dumps(rqst["is_public"])},
+            {"ParameterKey": "AllowAnonymous", "ParameterValue": json.dumps(rqst["allow_anonymous"])},
             {"ParameterKey": "Domain", "ParameterValue": DOMAIN},
             {"ParameterKey": "Cluster", "ParameterValue": rqst["cluster"]},
             {"ParameterKey": "ProjectBucket", "ParameterValue": PROJECT_BUCKET},
@@ -625,8 +625,8 @@ def status_handler(rqst, kind):
             for tag in tags:
                 if tag["Key"] == "Version":
                     state["version"] = tag["Value"]
-                if tag["Key"] == "IsPublic":
-                    state["is_public"] = tag["Value"]
+                if tag["Key"] == "AllowAnonymous":
+                    state["allow_anonymous"] = tag["Value"]
                 if tag["Key"] == "NodeCapacity":
                     state["node_capacity"] = tag["Value"]
                 if tag["Key"] == "SpotCapacity":
@@ -701,7 +701,7 @@ def report_clusters_handler(cluster):
             details = status_handler({"cluster": cluster_name}, 'cluster')
             if details["statusCode"] == 200:
                 status = json.loads(details["body"])
-                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "is_public", "node_capacity", "spot_capacity"] }
+                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "node_capacity", "spot_capacity"] }
                 # get asgs for cluster and status them
                 report[cluster_name]["users"] = {}
                 asg_stack_names = get_cluster_stack_names(build_cluster_stack_name(cluster_name))
@@ -724,7 +724,7 @@ def report_clusters_handler(cluster):
 def report_tests_handler(rqst):
 
     # get test summary
-    summary_file = f"{rqst["branch"]}-summary.json"
+    summary_file = f"{rqst['branch']}-summary.json"
     s3.download_file(Bucket=PROJECT_BUCKET, Key=f"testrunner/{summary_file}", Filename=f"/tmp/{summary_file}")
 
     # read test summary

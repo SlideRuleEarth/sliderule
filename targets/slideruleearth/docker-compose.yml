@@ -51,7 +51,7 @@ services:
       - /etc/haproxy/pem/:/etc/haproxy/pem/
       - /var/run/haproxy:/var/run/haproxy
     environment:
-      - IS_PUBLIC=true
+      - ALLOW_ANONYMOUS=true
       - DOMAIN=localhost
       - JWT_ISSUER=https://login.slideruleearth.io
       - CLUSTER=localhost

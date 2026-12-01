@@ -40,15 +40,14 @@ The list of allowed clusters is currently constrained to a cluster that is named
 In the future, we can use different methods to associate accounts to multiple private clusters; but that is currently not supported.
 :::
 
-#### DEPLOY(cluster, is_public, node_capacity, time_to_live, wait, jwt_user)
+#### DEPLOY(cluster, allow_anonymous, node_capacity, time_to_live, wait, jwt_user)
 
-* If `jwt_user` is not ***administrator***, then validate `is_public` is false and return failure on error.
 * If `jwt_user` is not ***administrator***, then validate `cluster` against list of allowed clusters and return failure on error.
 * If `jwt_user` is not ***administrator***, then validate `node_capacity` against user level limits and return failure on error.
 * If `jwt_user` is not ***administrator***, then validate `time_to_live` against user level limits and return failure on error.
 * Clear any existing scheduled deletion for `cluster` and schedule a time of deletion using `time_to_live`
-* If the `cluster` is not ***running*** then deploy a new cluster with `node_capacity` and `is_public`
-* Else modify the existing cluster to the desired `node_capacity` (note that `is_public` cannot be changed once deployed)
+* If the `cluster` is not ***running*** then deploy a new cluster with `node_capacity` and `allow_anonymous`
+* Else modify the existing cluster to the desired `node_capacity` (note that `allow_anonymous` cannot be changed once deployed)
 * If not `wait` then return success of deployment or modification operation (it returns right away and does not reflect final status of cluster)
 * Else wait for deployment or modification of cluster, up to 10 minutes, and return final status of cluster
 

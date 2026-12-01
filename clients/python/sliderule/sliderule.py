@@ -73,7 +73,7 @@ def init (
     github_token=None,
     rethrow=False,
     user_service=False,
-    is_public=False):
+    allow_anonymous=False):
     '''
     Initializes the Python client for use with SlideRule, and should be called before other ICESat-2 API calls.
     This function is a wrapper for a handful of sliderule functions that would otherwise all have to be called in order to initialize the client.
@@ -102,7 +102,7 @@ def init (
                         client rethrows exceptions to be handled by calling code
         user_service:   bool
                         requests use user associated asg connected to cluster
-        is_public:      bool
+        allow_anonymous:bool
                         configure client for anonymous access, i.e. do not attempt to authenticate
 
     Returns
@@ -128,7 +128,7 @@ def init (
         github_token=github_token,
         rethrow=rethrow,
         user_service=user_service,
-        is_public=is_public)
+        allow_anonymous=allow_anonymous)
     # verify compatibility between client and server versions
     try:
         status = check_version(plugins=plugins)

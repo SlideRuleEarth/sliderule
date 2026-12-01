@@ -8,7 +8,7 @@ Parameters:
   #
   Version:
     Type: String
-  IsPublic:
+  AllowAnonymous:
     Type: String
   Domain:
     Type: String
@@ -414,8 +414,8 @@ Resources:
           Value: !Sub "${Cluster}-ilb"
         - Key: Version
           Value: !Ref Version
-        - Key: IsPublic
-          Value: !Ref IsPublic
+        - Key: AllowAnonymous
+          Value: !Ref AllowAnonymous
         - Key: NodeCapacity
           Value: !Ref NodeCapacity
         - Key: SpotCapacity

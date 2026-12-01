@@ -31,10 +31,10 @@ properties:
       Time to live in minutes before automatic shutdown.
       Members max 720 (12 hours), owners max 525600 (1 year).
     example: 60
-  is_public:
+  allow_anonymous:
     type: boolean
     default: false
-    description: Whether the cluster should be publicly accessible.
+    description: Whether the cluster should allow anonymous access.
   version:
     type: string
     default: latest

@@ -58,7 +58,7 @@ services:
       - /etc/haproxy/pem/:/etc/haproxy/pem/
       - /var/run/haproxy:/var/run/haproxy
     environment:
-      - IS_PUBLIC=$IS_PUBLIC
+      - ALLOW_ANONYMOUS=$ALLOW_ANONYMOUS
       - DOMAIN=$DOMAIN
       - CLUSTER=$CLUSTER
       - JWT_ISSUER=$JWT_ISSUER

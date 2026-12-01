@@ -139,7 +139,7 @@ class Session:
         github_token    = None,
         private_key     = PRIVATE_KEY,
         user_service    = False,
-        is_public       = False):
+        allow_anonymous = False):
         '''
         creates and configures a sliderule session
         '''
@@ -185,7 +185,7 @@ class Session:
         }
 
         # authenticate for non-public and non-local clusters (default)
-        if (not is_public) and (self.cluster != None):
+        if (not allow_anonymous) and (self.cluster != None):
             self.authenticate(github_token=github_token)
 
         # set service
@@ -385,7 +385,7 @@ class Session:
     #
     # scaleout
     #
-    def scaleout (self, node_capacity, ttl, version="latest", is_public=False, block=True, spot_capacity=0):
+    def scaleout (self, node_capacity, ttl, version="latest", allow_anonymous=False, block=True, spot_capacity=0):
         '''
         makes a deployment request to the SlideRule Provisioner and (optional, by default) waits for the cluster to reach the requested capacity;
         spot_capacity nodes are requested in addition to node_capacity, but are best-effort so only node_capacity is waited on
@@ -413,7 +413,7 @@ class Session:
                 deploy_needed = False
                 if available_nodes < node_capacity:
                     # Deployment Request
-                    rsps = self.provisioner.deploy(is_public=is_public, node_capacity=node_capacity, spot_capacity=spot_capacity, ttl=ttl, version=version)
+                    rsps = self.provisioner.deploy(allow_anonymous=allow_anonymous, node_capacity=node_capacity, spot_capacity=spot_capacity, ttl=ttl, version=version)
                     inerror = "error" in rsps
                     self.logger.info(f'Requesting deployment of {self.cluster}: {"failed" if inerror else "succeeded"}')
                     if inerror: # error occurred
@@ -570,8 +570,8 @@ class Session:
             self.api_path_suffix = ""
             if self.session.service != self.session.cluster:
                 self.api_path_suffix += f"/{self.session.service}"
-        def deploy (self, *, is_public, node_capacity, ttl, version, spot_capacity=0):
-            return self.session.gateway_request("deploy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "is_public": is_public, "node_capacity": node_capacity, "spot_capacity": spot_capacity, "ttl": ttl, "version": version})
+        def deploy (self, *, allow_anonymous, node_capacity, ttl, version, spot_capacity=0):
+            return self.session.gateway_request("deploy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "allow_anonymous": allow_anonymous, "node_capacity": node_capacity, "spot_capacity": spot_capacity, "ttl": ttl, "version": version})
         def extend (self, *, ttl):
             return self.session.gateway_request("extend" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "ttl": ttl})
         def destroy (self):
