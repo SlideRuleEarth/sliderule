@@ -133,3 +133,6 @@ dmypy.json
 .DS_Store
 .DS_Store?
 pytrace.*
+# pixi environments
+.pixi/*
+!.pixi/config.toml

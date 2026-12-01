@@ -13,7 +13,7 @@ requires-python = ">=3.9"
 dependencies = ["requests", "numpy", "geopandas", "shapely", "pyarrow"]
 
 [project.optional-dependencies]
-tile = ["python-duckdb"]
+tile = ["duckdb"]
 sign = ["cryptography"]
 
 [tool.setuptools]
@@ -22,3 +22,63 @@ packages = ["sliderule"]
 [tool.setuptools_scm]
 root = "../.."
 local_scheme = "no-local-version"
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[tool.pixi.pypi-dependencies]
+sliderule = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+sign = { features = ["sign"], solve-group = "default" }
+tile = { features = ["tile"], solve-group = "default" }
+test = { features = ["test"], solve-group = "default" }
+dev = { features = ["sign", "test", "dev"], solve-group = "tile" }
+jlab = { features = ["jlab"], solve-group = "dev" }
+
+[tool.pixi.tasks]
+
+[tool.pixi.feature.jlab.tasks.start]
+cmd = "jupyter lab"
+cwd = "examples"
+description = "Start JupyterLab in the examples directory"
+
+[tool.pixi.dependencies]
+requests = "*"
+geopandas = "*"
+numpy = "*"
+shapely = "*"
+pyarrow = "*"
+
+[tool.pixi.feature.tile.dependencies]
+python-duckdb = "*"
+
+[tool.pixi.feature.sign.dependencies]
+cryptography = "*"
+
+[tool.pixi.feature.test.dependencies]
+coverage = "*"
+pytest = "*"
+
+[tool.pixi.feature.dev.dependencies]
+boto3 = "*"
+pyproj = "*"
+pytables = "*"
+python-pdal = ">3.0.0"
+rasterio = "*"
+scipy = "*"
+tk = "*"
+xyzservices = "*"
+
+[tool.pixi.feature.jlab.dependencies]
+geojson = "*"
+h5coro = "*"
+h5py = "*"
+ipykernel = "*"
+ipyleaflet = "*"
+jupyterlab = "*"
+jupyterlab_widgets = "*"
+matplotlib-base = "*"
+scikit-learn = "*"
