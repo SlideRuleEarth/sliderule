@@ -123,6 +123,10 @@
 #include "gedtm.h"
 #endif
 
+#ifdef __gem15__
+#include "gem15.h"
+#endif
+
 #ifdef __nisar__
 #include "nisar.h"
 #endif
@@ -450,6 +454,10 @@ int main (int argc, char* argv[])
         initgedtm();
     #endif
 
+    #ifdef __gem15__
+        initgem15();
+    #endif
+
     #ifdef __nisar__
         initnisar();
     #endif
@@ -537,6 +545,10 @@ int main (int argc, char* argv[])
 
     #ifdef __gedtm__
         deinitgedtm();
+    #endif
+
+    #ifdef __gem15__
+        deinitgem15();
     #endif
 
     #ifdef __nisar__

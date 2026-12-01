@@ -110,9 +110,9 @@ bool BathySeaSurfaceFinder::run(GeoDataFrame* dataframe)
         {
             /* initialize stats on photons */
             double min_h = std::numeric_limits<double>::max();
-            double max_h = std::numeric_limits<double>::min();
+            double max_h = std::numeric_limits<double>::lowest();
             double min_t = std::numeric_limits<double>::max();
-            double max_t = std::numeric_limits<double>::min();
+            double max_t = std::numeric_limits<double>::lowest();
             double avg_bckgnd = 0.0;
 
             /* build list photon heights */

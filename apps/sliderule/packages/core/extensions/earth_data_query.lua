@@ -305,6 +305,36 @@ ASSETS = {
         path        = "/vsis3/sliderule/data/GEDTM/dfme_edtm_m_30m_s_20000101_20221231_go_epsg.4326_v20241230.tif",
         endpoint    = "s3.us-west-2.amazonaws.com"
     },
+    ["gem15-dsm"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com", -- Public Google Cloud Storage bucket read through its S3-compatible API (unsigned)
+    },
+    ["gem15-dsm-p5"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com",
+    },
+    ["gem15-dsm-p50"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com",
+    },
+    ["gem15-dsm-p95"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com",
+    },
+    ["gem15-dsm-std"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com",
+    },
+    ["gem15-dtm"] = {
+        path        = "/vsis3/climate-and-sustainability/gem-15",
+        index       = "gem15_tiles.fgb",
+        endpoint    = "storage.googleapis.com",
+    },
     ["casals1b"] = {
         name        = "CASALS1B",
         identity    = "iam-role",

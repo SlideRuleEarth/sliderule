@@ -84,11 +84,15 @@ The zonal statistic columns added to a GeoDataFrame for each sampled raster data
 - __"stdev"__: standard deviation of pixel values of pixels that contributed to sample value
 - __"mad"__: median absolute deviation of pixel values of pixels that contributed to sample value
 
+Zonal statistics use only the valid pixels within the radius. Nodata pixels are left out. NaN and infinite pixels are also left out, whatever nodata value the band declares.
+
 The slope and aspect derivative columns added to a GeoDataFrame for each sampled raster dataset are:
 
-- __"slope_count"__: number of pixels read to calculate slope and aspect
+- __"slope_count"__: number of valid (non-nodata) pixels in the window used to calculate slope and aspect. A count below the full window size flags a window that contains nodata. For example, a full 41x41 window has a count of 1681. The count is 0 when slope and aspect could not be calculated.
 - __"slope"__: the calculated slope at the location being sampled
 - __"aspect"__: the calculated aspect at the location being sampled; the compass azimuth of the downslope direction in degrees clockwise from north, in [0, 360), and NaN where the surface is flat
+
+Slope and aspect come from a weighted least squares plane fit to the valid pixels in the window. The fit uses Horn weights and includes an intercept. Nodata, NaN and infinite pixels are left out of the fit. On a planar surface, missing pixels do not change the result. On curved terrain, a window with missing pixels measures the gradient of the area its valid pixels cover. Slope and aspect are NaN when the valid pixels cannot constrain a plane, for example when they all lie on one row.
 
 ## Providing your own catalog
 
