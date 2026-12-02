@@ -22,7 +22,6 @@ SECRETS_TABLE = os.environ["SECRETS_TABLE"]
 SUPPORT_EMAIL = os.environ['SUPPORT_EMAIL']
 ALERT_EMAIL = os.environ['ALERT_EMAIL']
 IMAGE_TAGS = [tag.strip() for tag in os.environ['IMAGE_TAGS'].split(",")]
-PROTECTED_IMAGE_TAGS = [tag.strip() for tag in os.environ['PROTECTED_IMAGE_TAGS'].split(",")]
 
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 JOB_STATES = ["SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING", "SUCCEEDED", "FAILED"]
@@ -233,7 +232,7 @@ def describe_jobs(job_ids, username, org_roles):
 #
 # Submit Job
 #
-def submit_handler(body, username, org_roles, secret_values):
+def submit_handler(body, username, secret_values=None):
 
     # initialize response state
     state = {}
@@ -273,8 +272,6 @@ def submit_handler(body, username, org_roles, secret_values):
     image = image.replace(":","-")
     if image not in IMAGE_TAGS:
         raise ValidationError(f"Invalid image provided: {image}")
-    elif ("developer" not in org_roles) and (image in PROTECTED_IMAGE_TAGS):
-        raise ValidationError(f"Insufficient privilege to execute image {image}")
 
     # build unique identifier
     now = datetime.now(timezone.utc).isoformat()
@@ -548,17 +545,13 @@ def lambda_gateway(event, context):
         if not verify_signature(path, body_raw, username, event):
             return json_response(403, {'error': 'access denied', 'error_description': 'invalid signature'})
 
-        # check organization membership
-        if "member" not in org_roles:
-            return json_response(403, {'error': 'access denied', 'error_description': 'not a member'})
-
         # check for valid queue
         if ("queue" in body) and (body["queue"] not in JOB_QUEUES):
             return json_response(400, {'error': 'invalid request', 'error_description': f'{body["queue"]} not a valid queue'})
 
         # route request
         if path == '/submit': # submits batch runner job
-            return submit_handler(body, username, org_roles, secret_values)
+            return submit_handler(body, username, secret_values)
         elif path == '/report/jobs': # returns status report on batch runner jobs
             return report_jobs_handler(body, username, org_roles)
         elif path == '/report/queue': # returns report on all the jobs submitted

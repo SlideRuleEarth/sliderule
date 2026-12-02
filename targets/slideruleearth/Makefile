@@ -656,6 +656,7 @@ provisioner-test: ## run provisioner tests
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	PROJECT_FOLDER=$(PROJECT_FOLDER) \
     SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
+	AWS_DEFAULT_REGION=$(AWS_REGION) \
 	pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/provisioner && pixi run --locked coverage report -m
 
@@ -725,6 +726,9 @@ runner-test: ## run runner tests
 	PROJECT_PUBLIC_BUCKET=$(PROJECT_PUBLIC_BUCKET) \
     SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
     ALERT_EMAIL=$(ALERT_EMAIL) \
+	SECRETS_TABLE=empty \
+	IMAGE_TAGS="sliderule-latest,sliderule-unstable,sliderule-atl24,pysr-latest,pysr-unstable" \
+	AWS_DEFAULT_REGION=$(AWS_REGION) \
 	pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/runner && pixi run --locked coverage report -m
 

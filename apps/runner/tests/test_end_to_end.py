@@ -9,7 +9,7 @@ session.authenticate()
 # Test Key Signing
 #
 def test_key_signing(username):
-    body = json.dumps({"job_state": ["SUBMITTED"]})
+    body = json.dumps({"job_state": ["SUBMITTED"], "job_id": "does_not_exist"})
     headers = {}
     session._Session__signrequest(headers, "slideruleearth.io/report/queue", body)
     rsps = lambda_gateway({
@@ -59,7 +59,7 @@ def test_not_member(username):
         "rawPath": "/report/queue",
         "body": body
     }, None)
-    assert rsps['statusCode'] == 403
+    assert rsps['statusCode'] == 400
 
 #
 # Test Path
