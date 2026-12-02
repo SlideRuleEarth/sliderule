@@ -7,14 +7,6 @@ FROM ghcr.io/prefix-dev/pixi:0.85.0 AS build
 WORKDIR /app
 COPY pixi.toml pixi.lock ./
 RUN pixi install --locked --environment prod
-RUN /app/.pixi/envs/prod/bin/pip install build
-
-# install python applications
-COPY ams /ams
-COPY pyproject.toml /
-COPY version.txt /
-RUN cd / && /app/.pixi/envs/prod/bin/python -m build --wheel
-RUN /app/.pixi/envs/prod/bin/pip install /dist/ams-*.whl
 
 #
 # Runtime stage
@@ -35,7 +27,8 @@ RUN dnf update -y \
 # python environment (must keep the same path it was installed to)
 COPY --from=build /app/.pixi/envs/prod /app/.pixi/envs/prod
 
-# install python applications
+# install python application (imported from / by gunicorn, see docker-entrypoint.sh)
+COPY ams /ams
 COPY docker-entrypoint.sh /
 COPY version.txt /
 

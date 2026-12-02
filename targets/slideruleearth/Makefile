@@ -103,6 +103,7 @@ PYTHON_STAGE_DIR = $(STAGE)/python
 PYTHON_CLIENT_DIR = $(ROOT)/clients/python
 PYTHON_EXAMPLES_DIR = $(PYTHON_CLIENT_DIR)/examples
 PIXI_RUN = pixi run --manifest-path $(PYTHON_CLIENT_DIR)/pyproject.toml --environment dev
+PIXI_PUBLISH = pixi run --locked --manifest-path $(PYTHON_CLIENT_DIR)/pyproject.toml --environment publish
 NODEJS_STAGE_DIR = $(STAGE)/nodejs
 NODEJS_CLIENT_DIR = $(ROOT)/clients/nodejs
 CLI_STAGE_DIR = $(STAGE)/cli
@@ -326,16 +327,14 @@ sliderule-openapi: ## build, bundle, and lint the open api docs for sliderule
 
 python-publish: ## build and publish the python client
 	- rm -Rf $(PYTHON_STAGE_DIR)
-	cd $(PYTHON_CLIENT_DIR) && python -m build --outdir $(PYTHON_STAGE_DIR)
-	@version=$$(cd $(PYTHON_CLIENT_DIR) && python -m setuptools_scm); \
-	@echo "Publishing the sliderule python client $$version"; \
-	case "$$version" in \
-		*.dev*) \
-			echo "ERROR: refusing to publish development version $$version"; \
-			exit 1; \
-			;; \
-	esac;
-	cd $(PYTHON_CLIENT_DIR) && python -m twine upload --verbose $(PYTHON_STAGE_DIR)/*
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_PUBLISH) python -m build --outdir $(PYTHON_STAGE_DIR)
+	@if ls $(PYTHON_STAGE_DIR) | grep -q '\.dev'; then \
+		echo "ERROR: refusing to publish development version: $$(ls $(PYTHON_STAGE_DIR))"; \
+		exit 1; \
+	fi
+	$(PIXI_PUBLISH) twine check --strict $(PYTHON_STAGE_DIR)/*
+	@echo "Publishing the sliderule python client: $$(ls $(PYTHON_STAGE_DIR))"
+	$(PIXI_PUBLISH) twine upload --verbose $(PYTHON_STAGE_DIR)/*
 
 python-test: ## run python client tests
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
@@ -343,16 +342,14 @@ python-test: ## run python client tests
 
 cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)
-	cd $(CLI_CLIENT_DIR) && python -m build --outdir $(CLI_STAGE_DIR)
-	@version=$$(cd $(CLI_CLIENT_DIR) && python -m setuptools_scm); \
-	@echo "Publishing the sliderule command line tool $$version"; \
-	case "$$version" in \
-		*.dev*) \
-			echo "ERROR: refusing to publish development version $$version"; \
-			exit 1; \
-			;; \
-	esac;
-	cd $(CLI_CLIENT_DIR) && python -m twine upload --verbose $(CLI_STAGE_DIR)/*
+	cd $(CLI_CLIENT_DIR) && $(PIXI_PUBLISH) python -m build --outdir $(CLI_STAGE_DIR)
+	@if ls $(CLI_STAGE_DIR) | grep -q '\.dev'; then \
+		echo "ERROR: refusing to publish development version: $$(ls $(CLI_STAGE_DIR))"; \
+		exit 1; \
+	fi
+	$(PIXI_PUBLISH) twine check --strict $(CLI_STAGE_DIR)/*
+	@echo "Publishing the sliderule command line tool: $$(ls $(CLI_STAGE_DIR))"
+	$(PIXI_PUBLISH) twine upload --verbose $(CLI_STAGE_DIR)/*
 
 nodejs-publish: ## build and publish the nodejs client (requires: npm login)
 	-rm -Rf $(NODEJS_STAGE_DIR)
@@ -423,7 +420,6 @@ ams-docker: ## build ams docker image; uses VERSION
 	cp docker/ams/Dockerfile.$(ARCH) $(AMS_STAGE_DIR)/Dockerfile
 	cp $(ROOT)/apps/ams/pixi.toml $(ROOT)/apps/ams/pixi.lock $(AMS_STAGE_DIR)
 	cp docker/ams/docker-entrypoint.sh $(AMS_STAGE_DIR)
-	cp $(ROOT)/apps/ams/pyproject.toml $(AMS_STAGE_DIR)
 	cp $(ROOT)/version.txt $(AMS_STAGE_DIR)
 	chmod +x $(AMS_STAGE_DIR)/docker-entrypoint.sh
 	mkdir $(AMS_STAGE_DIR)/ams
