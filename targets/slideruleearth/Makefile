@@ -67,8 +67,7 @@
 #		is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
 #		The authenticator, email, provisioner, and runner tests run in the pixi environment in each app's directory
 #		The documentation is built in the pixi environment defined in docs/pixi.toml
-#   - Conda-Lock
-#       The PySR container runtime environment uses conda-lock to create the conda dependency file
+#		The PySR docker image is built from the checked in apps/pysr/pixi.lock, which `make pysr-lock` updates
 #	- AWS credentials with permission to access S3 and AWS Elastic Container Registry (ECR), and log in to ECR
 # 		$ aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 742127912612.dkr.ecr.us-west-2.amazonaws.com
 #   - GitHub credentials
@@ -737,16 +736,15 @@ runner-test: ## run runner tests
 ########################
 
 pysr-lock: ## update dependencies of pysr
-	cd docker/pysr && conda-lock -p linux-$(ARCH) -f $(ROOT)/apps/pysr/environment.yml
-	cd docker/pysr && conda-lock render -p linux-$(ARCH)
+	cd $(ROOT)/apps/pysr && pixi update
 
 pysr-docker: ## build pysr docker image; uses VERSION
 	-rm -Rf $(PYSR_STAGE_DIR)
 	mkdir -p $(PYSR_STAGE_DIR)
 	cp docker/pysr/Dockerfile.$(ARCH) $(PYSR_STAGE_DIR)/Dockerfile
-	cp docker/pysr/conda-* $(PYSR_STAGE_DIR)
+	cp $(ROOT)/apps/pysr/pixi.toml $(ROOT)/apps/pysr/pixi.lock $(PYSR_STAGE_DIR)
 	cp $(ROOT)/apps/pysr/job_runner.py $(PYSR_STAGE_DIR)
-	rsync -a $(PYTHON_CLIENT_DIR) $(PYSR_STAGE_DIR) --exclude build --exclude .pytest_cache --exclude sliderule.egg-info --exclude __pycache__
+	rsync -a $(PYTHON_CLIENT_DIR) $(PYSR_STAGE_DIR) --exclude build --exclude .pytest_cache --exclude sliderule.egg-info --exclude __pycache__ --exclude .pixi
 	cd $(PYSR_STAGE_DIR) && docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/pysr:$(VERSION) .
 
 pysr-docker-push: ## push pysr docker image; uses VERSION
@@ -930,8 +928,7 @@ release: ## tag and release sliderule; needs RELEASE
 	echo $(RELEASE) > $(ROOT)/version.txt
 	git add $(ROOT)/targets/slideruleearth/docker/sliderule/libdep-${ARCH}.lock
 	git add $(ROOT)/apps/ams/pixi.lock
-	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-linux-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-lock.yml
+	git add $(ROOT)/apps/pysr/pixi.lock
 	git add $(ROOT)/version.txt
 	git commit -m "Version $(RELEASE)"
 	git tag -a $(RELEASE) -m "Version $(RELEASE)"

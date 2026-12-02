@@ -1,12 +1,6 @@
-create:
-	conda env create -f environment.yml
-
-activate:
-	conda activate sliderule
-
-deactivate:
-	conda deactivate
+shell:
+	pixi shell --environment dev
 
 test:
-	coverage run -m pytest
-	coverage report -m
+	pixi run --environment dev coverage run -m pytest
+	pixi run --environment dev coverage report -m

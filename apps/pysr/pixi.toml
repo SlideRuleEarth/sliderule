@@ -1,0 +1,20 @@
+[workspace]
+name = "pysr"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+python = ">=3.13"
+boto3 = "*"
+# geography community extension (S2 cells) is not yet published for duckdb 2.x
+python-duckdb = "<2"
+geopandas = "*"
+h5py = "*"
+pyarrow = "24.*"
+rasterio = "*"
+# older s3fs (0.4.x) is sync and does not retry SlowDown; without this the solver falls back to it when boto3 outpaces aiobotocore
+s3fs = ">=2024"
+setuptools-scm = "*"
+shapely = "*"
+# used by the docker build to install the sliderule client from source
+pip = "*"
