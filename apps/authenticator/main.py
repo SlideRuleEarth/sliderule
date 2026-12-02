@@ -1,7 +1,8 @@
 import traceback
 import requests
+import github_oauth
+from github_oauth import GitHubAuthProvider
 from authenticator import *
-from github_oauth import *
 
 def lambda_gateway(event, context):
     """
@@ -16,25 +17,25 @@ def lambda_gateway(event, context):
         if path == '/auth/github/register':
             return handle_register(event)
         elif path == '/auth/github/login':
-            return handle_login(event)
+            return handle_login(event, GitHubAuthProvider())
         elif path == '/auth/github/callback':
-            return handle_callback(event)
+            return handle_callback(event,GitHubAuthProvider())
         elif path == '/auth/github/token':
-            return handle_token(event)
-
-        # Device Flow (for CLI/Python Clients)
-        elif path == '/auth/github/device':
-            return handle_device_code_request(event)
-        elif path == '/auth/github/device/poll':
-            return handle_device_poll(event)
-
-        # PAT Key Flow
-        elif path == '/auth/github/pat':
-            return handle_pat_login(event)
+            return handle_token(event, GitHubAuthProvider())
 
         # Web Basic Flow
         elif path == '/auth/github/basic/login':
-            return handle_basic_login(event)
+            return handle_basic_login(event, GitHubAuthProvider())
+
+        # PAT Key Flow
+        elif path == '/auth/github/pat':
+            return handle_pat_login(event, GitHubAuthProvider())
+
+        # Device Flow (for CLI/Python Clients)
+        elif path == '/auth/github/device':
+            return github_oauth.handle_device_code_request(event)
+        elif path == '/auth/github/device/poll':
+            return github_oauth.handle_device_poll(event)
 
         # Refresh token (for CLI/Python Clients)
         elif path == '/auth/refresh':

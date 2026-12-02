@@ -5,9 +5,9 @@ import urllib.parse
 import requests
 from authenticator import *
 
-############################
-# GLOBALS
-############################
+# =============================================================================
+# GitHub Globals
+# =============================================================================
 
 GITHUB_CLIENT_SECRET_NAME = os.environ.get('GITHUB_CLIENT_SECRET_NAME')
 GITHUB_AUTHORIZE_URL = os.environ.get('GITHUB_AUTHORIZE_URL','https://github.com/login/oauth/authorize')
@@ -16,80 +16,85 @@ GITHUB_DEVICE_CODE_URL = os.environ.get('GITHUB_DEVICE_CODE_URL','https://github
 GITHUB_API_URL = os.environ.get('GITHUB_API_URL','https://api.github.com')
 
 # =============================================================================
-# GitHub Helper Functions
+# GitHub Authentication Provider
 # =============================================================================
 
-def get_github_user(authorization_str):
-    """Get authenticated user's GitHub profile."""
-    response = requests.get(
-        f"{GITHUB_API_URL}/user",
-        headers={
-            'Authorization': authorization_str,
-            'Accept': 'application/vnd.github.v3+json'
-        },
-        timeout=HTTP_TIMEOUT_SECONDS
-    )
+class GitHubAuthProvider(AuthProvider):
 
-    if response.status_code != 200:
-        raise Exception(f"Failed to get user info: {response.text}")
+    @staticmethod
+    def get_user(authorization_str: str) -> str:
+        """Get authenticated user's GitHub profile."""
+        response = requests.get(
+            f"{GITHUB_API_URL}/user",
+            headers={
+                'Authorization': authorization_str,
+                'Accept': 'application/vnd.github.v3+json'
+            },
+            timeout=HTTP_TIMEOUT_SECONDS
+        )
 
-    return response.json()
+        if response.status_code != 200:
+            raise Exception(f"Failed to get user info: {response.text}")
 
-def get_github_authorization_response(host_state):
-    # Build authorization URL
-    auth_parms = {
-        'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-        'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback",
-        'scope': 'read:org',
-        'state': host_state
-    }
-    auth_url = f"{GITHUB_AUTHORIZE_URL}?{urllib.parse.urlencode(auth_parms)}"
-    # Return response
-    return json_response(302, None, headers={
-        'Location': auth_url,
-        'Cache-Control': 'no-cache, no-store, must-revalidate'
-    })
+        github_account = response.json()
+        username = github_account.get("login")
+        if not username:
+            raise RuntimeError('Could not get GitHub username')
 
+        return username
 
-# =============================================================================
-# GitHub Oauth 2.1 Login Flow
-# =============================================================================
-
-def exchange_github_code_for_token(code):
-    """
-    Exchange authorization code for access token.
-    Using the host header field from the request as an added level of verification:
-    we check the host is allowed, and GitHub checks that it matches the original request.
-    The host header in this case does not get used for anything other than being checked.
-    """
-    response = requests.post(
-        GITHUB_TOKEN_URL,
-        headers={
-            'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        data={
+    @staticmethod
+    def get_auth_url(host_state: str) -> dict:
+        # Build authorization URL
+        auth_parms = {
             'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-            'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
-            'code': code,
-            'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback"
-        },
-        timeout=HTTP_TIMEOUT_SECONDS
-    )
+            'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback",
+            'scope': 'read:org',
+            'state': host_state
+        }
+        auth_url = f"{GITHUB_AUTHORIZE_URL}?{urllib.parse.urlencode(auth_parms)}"
+        # Return response
+        return json_response(302, None, headers={
+            'Location': auth_url,
+            'Cache-Control': 'no-cache, no-store, must-revalidate'
+        })
 
-    if response.status_code != 200:
-        raise RuntimeError(f"Failed to exchange code for token: {response.text}")
+    @staticmethod
+    def exchange_code_for_token(code: str) -> dict:
+        """
+        Exchange authorization code for access token.
+        Using the host header field from the request as an added level of verification:
+        we check the host is allowed, and GitHub checks that it matches the original request.
+        The host header in this case does not get used for anything other than being checked.
+        """
+        response = requests.post(
+            GITHUB_TOKEN_URL,
+            headers={
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            data={
+                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'code': code,
+                'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback"
+            },
+            timeout=HTTP_TIMEOUT_SECONDS
+        )
 
-    data = response.json()
+        if response.status_code != 200:
+            raise RuntimeError(f"Failed to exchange code for token: {response.text}")
 
-    if 'error' in data:
-        raise RuntimeError(f"GitHub OAuth error: {data.get('error_description', data['error'])}")
+        data = response.json()
 
-    access_token = data.get('access_token')
-    if not access_token:
-        raise RuntimeError("No access token in response")
+        if 'error' in data:
+            raise RuntimeError(f"GitHub OAuth error: {data.get('error_description', data['error'])}")
 
-    return access_token
+        access_token = data.get('access_token')
+        if not access_token:
+            raise RuntimeError("No access token in response")
+
+        return access_token
 
 
 # =============================================================================
@@ -227,39 +232,4 @@ def handle_device_poll(event):
         "status": "success",
         "token": token,
         "metadata": metadata
-    })
-
-
-# =============================================================================
-# GitHub PAT key login
-# =============================================================================
-
-def handle_pat_login(event):
-    """
-    Handle GitHub login via Personal Access Token (PAT).
-    Client sends their PAT, and we verify it and return JWT and metadata.
-
-    POST /auth/github/pat
-    Body: { "pat": "..." }
-    """
-    # Parse request body
-    body = event.get('body', '{}')
-    if event.get('isBase64Encoded', False):
-        body = base64.b64decode(body).decode('utf-8')
-
-    try:
-        parms = json.loads(body) if body else {}
-    except json.JSONDecodeError:
-        parms = dict(urllib.parse.parse_qsl(body))
-
-    pat = parms.get('pat')
-    if not pat:
-        raise OAuthError(400, 'missing_pat', 'Personal Access Token (pat) is required')
-
-    # Authenticate user to get your own session token/metadata
-    token, metadata = authorize_user(f'token {pat}', ALLOWED_SCOPES["member"], ["guest", "affiliate", "member"])
-    return json_response(200, {
-        'status': 'success',
-        'token': token,
-        'metadata': metadata
     })

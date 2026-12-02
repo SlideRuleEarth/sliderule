@@ -13,11 +13,12 @@ import json
 import os
 import re
 import uuid
+import boto3
+import requests
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-import boto3
-import requests
+from abc import ABC, abstractmethod
 
 ############################
 # GLOBALS
@@ -297,6 +298,26 @@ def load_client(client_id):
     return client
 
 
+
+# =============================================================================
+# Authentication Provider
+# =============================================================================
+
+class AuthProvider(ABC):
+
+    @staticmethod
+    @abstractmethod
+    def get_user(authorization_str: str) -> str: ...
+
+    @staticmethod
+    @abstractmethod
+    def get_auth_url(host_state: str) -> dict: ...
+
+    @staticmethod
+    @abstractmethod
+    def exchange_token_for_code(code: str) -> str: ...
+
+
 # =============================================================================
 # General Helper Functions
 # =============================================================================
@@ -542,16 +563,10 @@ def create_auth_token(metadata):
     return token
 
 
-def authorize_user(authorization_str, scope, allowed_org_roles):
+def authorize_user(username, scope, allowed_org_roles):
     """
     Build the authorization token and metadata for the user
     """
-    # get username (JWT claim)
-    github_account = get_github_user(authorization_str)
-    username = github_account.get('login')
-    if not username:
-        raise RuntimeError('Could not get GitHub username')
-
     # get user info (USERS_FILENAME)
     user_info = get_user_file(username) or {
         "org_roles": ["guest"],
@@ -697,10 +712,9 @@ def handle_register(event):
     })
 
 
-def handle_login(event):
+def handle_login(event, auth_provider: AuthProvider):
     """
     Handle login via OAuth2.1.
-    We present as a Authorization Server though we relay to GitHub
     """
     # Get query parameters
     parms                   = event.get('queryStringParameters') or {}
@@ -748,10 +762,31 @@ def handle_login(event):
     host_state = create_signed_state(f"{client_id}:{redirect_uri_b64}:{client_state}")
 
     # Build GitHub authorization URL
-    return get_github_authorization_response(host_state)
+    return auth_provider.get_auth_url(host_state)
 
 
-def handle_callback(event):
+def handle_basic_login(event, auth_provider: AuthProvider):
+    """
+    Initiate basic GitHub OAuth 2.0 flow.
+    """
+    # Get query parameters
+    parms = event.get('queryStringParameters') or {}
+    host_redirect_uri = parms.get('redirect_uri')
+
+    # check redirect_uri against only the trusted redirect hosts
+    # (since this is the basic authorization flow)
+    if not host_redirect_uri or not contains_redirect(host_redirect_uri, TRUSTED_REDIRECT_HOSTS):
+        raise OAuthError(400, 'invalid_request', 'missing or invalid redirect_uri')
+
+    # Create HMAC-signed state for CSRF protection (basic flow has no client state)
+    host_redirect_uri_b64 = base64.urlsafe_b64encode(host_redirect_uri.encode()).decode()
+    host_state = create_signed_state(f"{BASIC_CLIENT_ID}:{host_redirect_uri_b64}:")
+
+    # return authorization url
+    return auth_provider.get_auth_url(host_state)
+
+
+def handle_callback(event, auth_provider: AuthProvider):
     """
     Handle OAuth callback.
     Exchange code for token, build metadata, redirect to frontend.
@@ -778,9 +813,20 @@ def handle_callback(event):
     if not auth_code:
         return redirect_error(redirect_uri, "server_error", "no authorization code received", client_state)
 
-    # check and branch to basic flow (processing will not come back here)
+    # check and branch to basic flow
     if client_id == BASIC_CLIENT_ID:
-        return basic_callback(auth_code, redirect_uri)
+
+        # authenticate user (gets token and ignores metadata)
+        access_token = auth_provider.exchange_code_for_token(auth_code)
+        username = auth_provider.get_user(f'Bearer {access_token}')
+        token, _ = authorize_user(username, ALLOWED_SCOPES["member"], ["member"])
+
+        # check redirect_uri against only the trusted redirect hosts (since this is the basic authorization flow)
+        if not contains_redirect(redirect_uri, TRUSTED_REDIRECT_HOSTS):
+            raise OAuthError(400, "invalid_request", f"Invalid redirect uri: {redirect_uri}")
+
+        # redirect to frontend with JWT in cookie
+        return redirect_to_frontend(redirect_uri, cookie=token)
 
     # get session challenge (and delete so it cannot be reused)
     try:
@@ -821,7 +867,7 @@ def handle_callback(event):
     return redirect_to_frontend(redirect_uri, parms=callback_parms)
 
 
-def handle_token(event):
+def handle_token(event, auth_provider: AuthProvider):
     """
     Final stage of authorization where client exchanges code for token.
     """
@@ -872,8 +918,9 @@ def handle_token(event):
     if grant_type == "authorization_code":
         # authenticate user (gets token and metadata)
         # note that scope is created in the above callback and verified there
-        access_token = exchange_github_code_for_token(session_code["auth_code"])
-        token, metadata = authorize_user(f'Bearer {access_token}', session_code["scope"], ["guest", "affiliate", "member"])
+        access_token = auth_provider.exchange_code_for_token(session_code["auth_code"])
+        username = auth_provider.get_user(f'Bearer {access_token}')
+        token, metadata = authorize_user(username, session_code["scope"], ["guest", "affiliate", "member"])
     else:
         raise RuntimeError(f"unhandled grant type: {grant_type}")
 
@@ -958,7 +1005,7 @@ def redirect_error(redirect_uri, error, description, state):
 # PAT key login
 # =============================================================================
 
-def handle_pat_login(event):
+def handle_pat_login(event, auth_provider: AuthProvider):
     """
     Handle login via Personal Access Token (PAT).
     Client sends their PAT, and we verify it and return JWT and metadata.
@@ -978,56 +1025,13 @@ def handle_pat_login(event):
         raise OAuthError(400, 'missing_pat', 'Personal Access Token (pat) is required')
 
     # Authenticate user to get your own session token/metadata
-    token, metadata = authorize_user(f'token {pat}', ALLOWED_SCOPES["member"], ["guest", "affiliate", "member"])
+    username = auth_provider.get_user(f'token {pat}')
+    token, metadata = authorize_user(username, ALLOWED_SCOPES["member"], ["guest", "affiliate", "member"])
     return json_response(200, {
         'status': 'success',
         'token': token,
         'metadata': metadata
     })
-
-
-# =============================================================================
-# Basic Web Flow
-# =============================================================================
-
-def handle_basic_login(event):
-    """
-    Initiate basic GitHub OAuth 2.0 flow.
-    Scope is limited to access only; used by HAProxy/Grafana
-    """
-    # Get query parameters
-    parms = event.get('queryStringParameters') or {}
-    host_redirect_uri = parms.get('redirect_uri')
-
-    # check redirect_uri against only the trusted redirect hosts
-    # (since this is the basic authorization flow)
-    if not host_redirect_uri or not contains_redirect(host_redirect_uri, TRUSTED_REDIRECT_HOSTS):
-        raise OAuthError(400, 'invalid_request', 'missing or invalid redirect_uri')
-
-    # Create HMAC-signed state for CSRF protection (basic flow has no client state)
-    host_redirect_uri_b64 = base64.urlsafe_b64encode(host_redirect_uri.encode()).decode()
-    host_state = create_signed_state(f"{BASIC_CLIENT_ID}:{host_redirect_uri_b64}:")
-
-    # return authorization url
-    return get_github_authorization_response(host_state)
-
-
-def basic_callback(auth_code, redirect_uri):
-    """
-    Handle basic GitHub OAuth 2.0 callback.
-    Exchange code for token and redirect to frontend with token in cookie
-    """
-    # Authenticate user (gets token and ignores metadata)
-    access_token = exchange_github_code_for_token(auth_code)
-    token, _ = authorize_user(f'Bearer {access_token}', ALLOWED_SCOPES["member"], ["member"])
-
-    # check redirect_uri against only the trusted redirect hosts
-    # (since this is the basic authorization flow)
-    if not contains_redirect(redirect_uri, TRUSTED_REDIRECT_HOSTS):
-        raise OAuthError(400, "invalid_request", f"Invalid redirect uri: {redirect_uri}")
-
-    # Redirect to frontend with JWT in cookie
-    return redirect_to_frontend(redirect_uri, cookie=token)
 
 
 # =============================================================================
@@ -1037,6 +1041,7 @@ def basic_callback(auth_code, redirect_uri):
 def handle_refresh(event):
     """Handle JWT refresh requests"""
     raise OAuthError(401, "token_refresh_failed", "refresh is not supported at this time")
+
 
 # =============================================================================
 # Public Key / JWKS endpoints (for JWT verification)
