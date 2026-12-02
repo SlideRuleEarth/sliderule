@@ -46,6 +46,11 @@ wget -q https://github.com/conda-forge/miniforge/releases/latest/download/Minifo
 bash Miniforge3-Linux-aarch64.sh -b
 
 #
+# Install Pixi
+#
+curl -fsSL https://pixi.sh/install.sh | PIXI_VERSION=v0.85.0 bash
+
+#
 # Setup and Clone SlideRule Repository
 #
 docker pull $CONTAINER_REGISTRY/sliderule-buildenv:latest
@@ -92,8 +97,7 @@ cd /sliderule/apps/provisioner
 # AMS PyTests
 #
 cd /sliderule/apps/ams
-/root/miniforge3/bin/mamba env create -f environment.yml -y
-/root/miniforge3/envs/ams/bin/pytest
+/root/.pixi/bin/pixi run --locked pytest
 
 #
 # Record of Run

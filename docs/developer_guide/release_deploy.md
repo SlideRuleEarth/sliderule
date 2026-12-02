@@ -38,11 +38,15 @@ gh auth login
 nvm use 20
 ```
 
-* Verify the presence of the conda environments needed to run the different pytest suites: `sliderule`, `ams`.
+* Verify the presence of the conda environment needed to run the `sliderule` pytest suite.
 ```bash
 conda env create -f clients/python/environment.yml # creates sliderule environment
-conda env create -f apps/ams/environment.yml # creates ams environment
 conda env list # lists what conda environments are available
+```
+
+* Install [pixi](https://pixi.sh), which manages the `ams` environment from `apps/ams/pixi.toml` and `apps/ams/pixi.lock`.  The environment is created automatically the first time `make ams-test` runs.
+```bash
+curl -fsSL https://pixi.sh/install.sh | bash
 ```
 ## Guide
 

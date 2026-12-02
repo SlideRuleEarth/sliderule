@@ -63,8 +63,10 @@
 #       The user must be logged into the AWS Elastic Container Registry
 #   - Pixi
 #		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
+#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml; the docker image
+#		is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
 #   - Conda and Conda-Lock
-#		The AMS and authenticator tests use Conda to manage the runtime environment for the test execution
+#		The authenticator tests use Conda to manage the runtime environment for the test execution
 #       The Python base image used for the container runtime environment uses conda-lock to create the conda dependency file
 #	- AWS credentials with permission to access S3 and AWS Elastic Container Registry (ECR), and log in to ECR
 # 		$ aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 742127912612.dkr.ecr.us-west-2.amazonaws.com
@@ -413,14 +415,13 @@ monitor-agent-docker: ## build monitor agent docker image; needs VERSION
 	cd $(MONITOR_AGENT_STAGE_DIR); docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/monitor-agent:$(VERSION) .
 
 ams-lock: ## update dependencies of ams
-	cd docker/ams && conda-lock -p linux-$(ARCH) -f $(ROOT)/apps/ams/environment.yml
-	cd docker/ams && conda-lock render -p linux-$(ARCH)
+	cd $(ROOT)/apps/ams && pixi update
 
 ams-docker: ## build ams docker image; uses VERSION
 	-rm -Rf $(AMS_STAGE_DIR)
 	mkdir -p $(AMS_STAGE_DIR)
 	cp docker/ams/Dockerfile.$(ARCH) $(AMS_STAGE_DIR)/Dockerfile
-	cp docker/ams/conda-* $(AMS_STAGE_DIR)
+	cp $(ROOT)/apps/ams/pixi.toml $(ROOT)/apps/ams/pixi.lock $(AMS_STAGE_DIR)
 	cp docker/ams/docker-entrypoint.sh $(AMS_STAGE_DIR)
 	cp $(ROOT)/apps/ams/pyproject.toml $(AMS_STAGE_DIR)
 	cp $(ROOT)/version.txt $(AMS_STAGE_DIR)
@@ -430,13 +431,11 @@ ams-docker: ## build ams docker image; uses VERSION
 	cd $(AMS_STAGE_DIR) && docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/ams:$(VERSION) .
 
 ams-run: ## run ams locally
-	cd $(ROOT)/apps/ams && \
-	conda run -n ams --no-capture-output \
-	flask --app ams run --debug --port 9082
+	cd $(ROOT)/apps/ams && pixi run --locked flask --app ams run --debug --port 9082
 
 ams-test: ## run ams tests
-	conda run -n ams --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/ams && coverage run -m pytest $(ARGS) && coverage report -m'
+	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
 
 ########################
 # Cluster Targets
@@ -936,8 +935,7 @@ documentation-delete: ## deletes the documentation stack
 release: ## tag and release sliderule; needs RELEASE
 	echo $(RELEASE) > $(ROOT)/version.txt
 	git add $(ROOT)/targets/slideruleearth/docker/sliderule/libdep-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/ams/conda-linux-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/ams/conda-lock.yml
+	git add $(ROOT)/apps/ams/pixi.lock
 	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-linux-${ARCH}.lock
 	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-lock.yml
 	git add $(ROOT)/version.txt
