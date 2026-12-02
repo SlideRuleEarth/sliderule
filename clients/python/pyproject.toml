@@ -72,6 +72,9 @@ scipy = "*"
 tk = "*"
 xyzservices = "*"
 
+[tool.pixi.feature.dev.pypi-dependencies]
+sliderule-cli = { path = "../cli", editable = true, extras = ["progress", "recorder"] }
+
 [tool.pixi.feature.jlab.dependencies]
 geojson = "*"
 h5coro = "*"
