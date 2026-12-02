@@ -955,6 +955,10 @@ docker-clean: ## clean out old version of docker images; needs VERSION
 	- docker image rm $(CONTAINER_REGISTRY)/ams:$(VERSION)
 	- docker system prune -f
 
+PIXI_MANIFESTS = $(PYTHON_CLIENT_DIR)/pyproject.toml $(DOCUMENTATION_SOURCE_DIR)/pixi.toml $(wildcard $(ROOT)/apps/*/pixi.toml)
+pixiclean: ## remove the installed pixi environments in the repository (reinstalled from the lock files on next use)
+	for manifest in $(PIXI_MANIFESTS); do pixi clean --manifest-path $$manifest || exit 1; done
+
 distclean: ## fully remove all non-version controlled files and directories
 	- rm -Rf $(BUILD)
 	- rm -Rf $(STAGE)
