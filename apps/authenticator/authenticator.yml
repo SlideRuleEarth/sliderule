@@ -132,7 +132,7 @@ Resources:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       Description: !Sub 'Login handler for SlideRule'
       Runtime: python3.13
-      Handler: github_oauth.lambda_gateway
+      Handler: main.lambda_gateway
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 30
       MemorySize: 256

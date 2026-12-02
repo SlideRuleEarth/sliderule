@@ -527,6 +527,8 @@ authenticator-build: ## builds the authenticator lambda package zipfile
 		--entrypoint /bin/bash \
 		public.ecr.aws/lambda/python:3.13 \
 		-c "pip install --target /host/package -r /host/requirements.txt"
+	cp $(ROOT)/apps/authenticator/main.py $(AUTHENTICATOR_STAGE_DIR)/package/
+	cp $(ROOT)/apps/authenticator/authenticator.py $(AUTHENTICATOR_STAGE_DIR)/package/
 	cp $(ROOT)/apps/authenticator/github_oauth.py $(AUTHENTICATOR_STAGE_DIR)/package/
 	cd $(AUTHENTICATOR_STAGE_DIR)/package/ && zip -r -q $(AUTHENTICATOR_STAGE_DIR)/$(AUTHENTICATOR_ZIPFILE) . -x "*__pycache__*"
 
