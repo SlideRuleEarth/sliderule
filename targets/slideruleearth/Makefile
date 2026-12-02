@@ -852,6 +852,7 @@ email-test: ## run email tests
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	USERS_FILENAME=$(PROJECT_BUCKET)/$(USERS_FILENAME) \
 	S3_PREFIX="test/" \
+	AWS_DEFAULT_REGION=$(AWS_REGION) \
 	pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/email && pixi run --locked coverage report -m
 
