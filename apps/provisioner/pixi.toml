@@ -1,0 +1,16 @@
+[workspace]
+name = "provisioner"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+# match the python runtime of the lambda (public.ecr.aws/lambda/python:3.13)
+python = "3.13.*"
+boto3 = "*"
+coverage = "*"
+croniter = "*"
+cryptography = "*"
+pytest = "*"
+pytest-env = "*"
+requests = "*"
+sliderule = "*"

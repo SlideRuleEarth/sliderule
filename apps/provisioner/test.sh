@@ -39,13 +39,6 @@ aws s3 cp s3://$PROJECT_BUCKET/$PROJECT_FOLDER/ams/ /data/ --recursive
 aws s3 cp s3://$PROJECT_BUCKET/$PROJECT_FOLDER/server/ /data/ --recursive
 
 #
-# Install Mamba
-#
-cd /
-wget -q https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-aarch64.sh
-bash Miniforge3-Linux-aarch64.sh -b
-
-#
 # Install Pixi
 #
 curl -fsSL https://pixi.sh/install.sh | PIXI_VERSION=v0.85.0 bash
@@ -80,9 +73,7 @@ make cluster-docker
 cd /sliderule/targets/slideruleearth
 docker compose up -d ilb ams sliderule
 cd /sliderule/clients/python
-/root/miniforge3/bin/mamba env create -f environment.yml -y
-/root/miniforge3/envs/sliderule/bin/pip install .
-/root/miniforge3/envs/sliderule/bin/pytest --domain localhost --organization None
+/root/.pixi/bin/pixi run --locked --environment dev pytest --domain localhost --organization None
 cd /sliderule/targets/slideruleearth
 docker compose down ilb ams sliderule
 
@@ -90,8 +81,7 @@ docker compose down ilb ams sliderule
 # Provisioner PyTests
 #
 cd /sliderule/apps/provisioner
-/root/miniforge3/bin/mamba env create -f environment.yml -y
-/root/miniforge3/envs/provisioner/bin/pytest
+/root/.pixi/bin/pixi run --locked pytest
 
 #
 # AMS PyTests
@@ -104,5 +94,5 @@ cd /sliderule/apps/ams
 #
 aws s3 cp /testrunner.log s3://$PROJECT_BUCKET/testrunner/$BRANCH-$DEPLOY_DATE-testrunner.log
 cd /sliderule/apps/provisioner
-/root/miniforge3/envs/provisioner/bin/python utils/testrunner_report.py --testfile $BRANCH-$DEPLOY_DATE-testrunner.log --testdir s3://$PROJECT_BUCKET/testrunner --branch $BRANCH --output /tmp/$BRANCH-summary.json
+/root/.pixi/bin/pixi run --locked python utils/testrunner_report.py --testfile $BRANCH-$DEPLOY_DATE-testrunner.log --testdir s3://$PROJECT_BUCKET/testrunner --branch $BRANCH --output /tmp/$BRANCH-summary.json
 aws s3 cp /tmp/$BRANCH-summary.json s3://$PROJECT_BUCKET/testrunner/$BRANCH-summary.json

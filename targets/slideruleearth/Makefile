@@ -65,9 +65,10 @@
 #		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
 #		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml; the docker image
 #		is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
-#   - Conda and Conda-Lock
-#		The authenticator tests use Conda to manage the runtime environment for the test execution
-#       The Python base image used for the container runtime environment uses conda-lock to create the conda dependency file
+#		The authenticator, email, provisioner, and runner tests run in the pixi environment in each app's directory
+#		The documentation is built in the pixi environment defined in docs/pixi.toml
+#   - Conda-Lock
+#       The PySR container runtime environment uses conda-lock to create the conda dependency file
 #	- AWS credentials with permission to access S3 and AWS Elastic Container Registry (ECR), and log in to ECR
 # 		$ aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 742127912612.dkr.ecr.us-west-2.amazonaws.com
 #   - GitHub credentials
@@ -99,6 +100,7 @@ DOCUMENTATION_HTML_DIR = $(DOCUMENTATION_STAGE_DIR)/_build/html
 # kept outside the myst project root, otherwise myst resolves the /openapi links and copies the specs into its own build
 DOCUMENTATION_OPENAPI_DIR = $(STAGE)/openapi
 DOCUMENTATION_ASSET_DIR = /data/web
+DOCUMENTATION_PIXI_RUN = pixi run --locked --manifest-path $(DOCUMENTATION_SOURCE_DIR)/pixi.toml
 PYTHON_STAGE_DIR = $(STAGE)/python
 PYTHON_CLIENT_DIR = $(ROOT)/clients/python
 PYTHON_EXAMPLES_DIR = $(PYTHON_CLIENT_DIR)/examples
@@ -561,8 +563,7 @@ authenticator-logs:
 	aws logs tail /aws/lambda/$(AUTHENTICATOR_STACKNAME)-gateway --since 2h --format short
 
 authenticator-test: ## run authenticator tests
-	conda run -n authenticator --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/authenticator && \
+	cd $(ROOT)/apps/authenticator && \
 	DOMAIN=localhost \
 	PUBLIC_CLUSTER=localhost \
 	AUTHENTICATOR_HOSTNAME=localhost \
@@ -577,8 +578,8 @@ authenticator-test: ## run authenticator tests
 	JWT_SIGNING_KEY_ARN=$(JWT_SIGNING_KEY_ARN) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	USERS_FILENAME=$(PROJECT_FOLDER)/$(USERS_FILENAME) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+	pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/authenticator && pixi run --locked coverage report -m
 
 ########################
 # Provisioner Targets
@@ -649,15 +650,14 @@ provisioner-logs: ## display logs for recent provisioner invocations
 	aws logs tail /aws/lambda/$(PROVISIONER_STACKNAME)-gateway --since 2h --format short
 
 provisioner-test: ## run provisioner tests
-	conda run -n provisioner --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/provisioner && \
+	cd $(ROOT)/apps/provisioner && \
     DOMAIN=$(DOMAIN) \
 	PUBLIC_CLUSTER=$(PUBLIC_CLUSTER) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	PROJECT_FOLDER=$(PROJECT_FOLDER) \
     SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+	pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/provisioner && pixi run --locked coverage report -m
 
 ########################
 # Runner Targets
@@ -719,15 +719,14 @@ runner-logs: ## display logs from recent runner invocations
 	aws logs tail /aws/lambda/$(RUNNER_STACKNAME)-gateway --since 2h --format short
 
 runner-test: ## run runner tests
-	conda run -n runner --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/runner && \
+	cd $(ROOT)/apps/runner && \
     DOMAIN=$(DOMAIN) \
     ENVIRONMENT_VERSION=$(DOENVIRONMENT_VERSIONMAIN) \
 	PROJECT_PUBLIC_BUCKET=$(PROJECT_PUBLIC_BUCKET) \
     SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
     ALERT_EMAIL=$(ALERT_EMAIL) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+	pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/runner && pixi run --locked coverage report -m
 
 ########################
 # PySR Targets
@@ -842,16 +841,15 @@ email-users-logs: ## display logs for recent users email invocations
 	aws logs tail /aws/lambda/$(EMAIL_STACKNAME)-users --since 2h --format short
 
 email-test: ## run email tests
-	conda run -n email --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/email && \
+	cd $(ROOT)/apps/email && \
 	SUPPORT_EMAILS=$(SUPPORT_EMAILS) \
 	SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
 	USERS_EMAIL=$(USERS_EMAIL) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	USERS_FILENAME=$(PROJECT_BUCKET)/$(USERS_FILENAME) \
 	S3_PREFIX="test/" \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+	pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/email && pixi run --locked coverage report -m
 
 ########################
 # Documentation Targets
@@ -860,17 +858,14 @@ email-test: ## run email tests
 documentation-prep: ## create environment for building documentation
 	rm -Rf $(DOCUMENTATION_STAGE_DIR)
 	mkdir -p $(DOCUMENTATION_STATIC_DIR)
-	rsync -a $(DOCUMENTATION_SOURCE_DIR)/ $(DOCUMENTATION_STAGE_DIR) --exclude _build --exclude api_reference
+	rsync -a $(DOCUMENTATION_SOURCE_DIR)/ $(DOCUMENTATION_STAGE_DIR) --exclude _build --exclude api_reference --exclude .pixi --exclude pixi.toml --exclude pixi.lock --exclude .gitattributes
 	sed -i 's/$${VERSION}/$(shell cat $(PYTHON_CLIENT_DIR)/version.txt)/' $(DOCUMENTATION_STAGE_DIR)/index.md
 	cp $(PYTHON_EXAMPLES_DIR)/* $(DOCUMENTATION_STATIC_DIR)
 	cp $(DOCUMENTATION_ASSET_DIR)/* $(DOCUMENTATION_STATIC_DIR)
 
 documentation-build: ## generate the static html with myst
-	conda run -n myst --no-capture-output \
-	sh -c 'pip install $(PYTHON_CLIENT_DIR) && \
-	cd $(DOCUMENTATION_STAGE_DIR) && \
-	python gen_api_reference.py && \
-	myst build --html'
+	cd $(DOCUMENTATION_STAGE_DIR) && $(DOCUMENTATION_PIXI_RUN) python gen_api_reference.py
+	cd $(DOCUMENTATION_STAGE_DIR) && $(DOCUMENTATION_PIXI_RUN) myst build --html
 	# myst bakes the local dev server origin into robots.txt, sitemap.xml, and the page payloads; rewrite it to the published domain
 	grep -rl 'http://localhost:3000' $(DOCUMENTATION_HTML_DIR) | xargs -r sed -i 's|http://localhost:3000|https://$(DOCUMENTATION_HOSTNAME)|g'
 
@@ -888,15 +883,13 @@ documentation-openapi: ## render each bundled openapi spec to html with redocly 
 	done
 	cp -R $(DOCUMENTATION_OPENAPI_DIR) $(DOCUMENTATION_HTML_DIR)/openapi
 
-documentation: openapi ## generate the static documentation (uses docs/environment.yml "myst" conda environment, requires `sliderule` to be built)
+documentation: openapi ## generate the static documentation (uses the docs/pixi.toml environment, requires `sliderule` to be built)
 	make documentation-prep
 	make documentation-build
 	make documentation-openapi
 
 documentation-run: ## locally run the documentation
-	conda run -n myst --no-capture-output \
-	sh -c 'cd $(DOCUMENTATION_HTML_DIR) && \
-	python -m http.server 8000'
+	cd $(DOCUMENTATION_HTML_DIR) && $(DOCUMENTATION_PIXI_RUN) python -m http.server 8000
 
 documentation-live-update: ## update the documentation in the S3 bucket and invalidate the CloudFront cache
 	aws s3 sync $(DOCUMENTATION_HTML_DIR) s3://$(PROJECT_WEBSITE_BUCKET) --delete

@@ -105,22 +105,23 @@ make authenticator-test [ARGS="-k test_name"]
 make provisioner-test [ARGS="-k test_name"]
 make runner-test
 ```
-`ARGS` is passed directly to pytest. All run inside their respective conda environments.
+`ARGS` is passed directly to pytest. All run inside their respective pixi environments.
 
-### Conda Environments
+### Pixi Environments
 
-Each service has its own named conda env. Use `conda run -n <env>` or activate before running tests.
+Each service has its own [pixi](https://pixi.sh) manifest and checked in `pixi.lock`. The `make` targets run inside them with `pixi run`, which creates the environment on first use. To work in one interactively, run `pixi shell` (plus `-e <env>` where shown) from the manifest's directory.
 
-| Service | Conda env |
-|---------|-----------|
-| Python client | `sliderule` |
-| AMS | `ams` |
-| Authenticator | `authenticator` |
-| Provisioner | `provisioner` |
-| Runner | `runner` |
-| Documentation | `myst` |
+| Service | Pixi manifest | Environment |
+|---------|---------------|-------------|
+| Python client | `clients/python/pyproject.toml` | `dev` |
+| AMS | `apps/ams/pixi.toml` | `default` |
+| Authenticator | `apps/authenticator/pixi.toml` | `default` |
+| Email | `apps/email/pixi.toml` | `default` |
+| Provisioner | `apps/provisioner/pixi.toml` | `default` |
+| Runner | `apps/runner/pixi.toml` | `default` |
+| Documentation | `docs/pixi.toml` | `default` |
 
-Install Python client into its env: `make python` (from `targets/slideruleearth/`).
+The Python client is installed into its `dev` environment (and the documentation environment) as an editable package, so changes to `clients/python/sliderule` take effect without reinstalling.
 
 ## OpenAPI
 
