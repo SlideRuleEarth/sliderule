@@ -61,8 +61,10 @@
 #       The user must have up-to-date aws credentials
 #   - Docker
 #       The user must be logged into the AWS Elastic Container Registry
+#   - Pixi
+#		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
 #   - Conda and Conda-Lock
-#		The Python tests use Conda to manage the runtime environment for the test execution
+#		The AMS and authenticator tests use Conda to manage the runtime environment for the test execution
 #       The Python base image used for the container runtime environment uses conda-lock to create the conda dependency file
 #	- AWS credentials with permission to access S3 and AWS Elastic Container Registry (ECR), and log in to ECR
 # 		$ aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 742127912612.dkr.ecr.us-west-2.amazonaws.com
@@ -98,6 +100,7 @@ DOCUMENTATION_ASSET_DIR = /data/web
 PYTHON_STAGE_DIR = $(STAGE)/python
 PYTHON_CLIENT_DIR = $(ROOT)/clients/python
 PYTHON_EXAMPLES_DIR = $(PYTHON_CLIENT_DIR)/examples
+PIXI_RUN = pixi run --manifest-path $(PYTHON_CLIENT_DIR)/pyproject.toml --environment dev
 NODEJS_STAGE_DIR = $(STAGE)/nodejs
 NODEJS_CLIENT_DIR = $(ROOT)/clients/nodejs
 CLI_STAGE_DIR = $(STAGE)/cli
@@ -319,13 +322,9 @@ sliderule-openapi: ## build, bundle, and lint the open api docs for sliderule
 	npx --yes @redocly/cli bundle $(INSTALLDIR)/etc/sliderule/openapi/$*/openapi.yml -o $(INSTALLDIR)/etc/sliderule/openapi/$*.json --ext json
 	- npx --yes @redocly/cli lint --config $(INSTALLDIR)/etc/sliderule/openapi/$*/redocly.yml $(INSTALLDIR)/etc/sliderule/openapi/$*.json
 
-python: ## build and install the python client locally
+python-publish: ## build and publish the python client
 	- rm -Rf $(PYTHON_STAGE_DIR)
 	cd $(PYTHON_CLIENT_DIR) && python -m build --outdir $(PYTHON_STAGE_DIR)
-	python -m pip install --force-reinstall --no-deps $(PYTHON_STAGE_DIR)/sliderule-*.whl
-	conda run -n sliderule --no-capture-output sh -c 'python -m pip install --force-reinstall --no-deps $(PYTHON_STAGE_DIR)/sliderule-*.whl'
-
-python-publish: python ## build and publish the python client
 	@version=$$(cd $(PYTHON_CLIENT_DIR) && python -m setuptools_scm); \
 	@echo "Publishing the sliderule python client $$version"; \
 	case "$$version" in \
@@ -337,16 +336,12 @@ python-publish: python ## build and publish the python client
 	cd $(PYTHON_CLIENT_DIR) && python -m twine upload --verbose $(PYTHON_STAGE_DIR)/*
 
 python-test: ## run python client tests
-	conda run -n sliderule --no-capture-output \
-	sh -c 'cd $(ROOT)/clients/python && coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS) && coverage report -m'
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage report -m
 
-cli: ## build and install the command line tool locally
+cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)
 	cd $(CLI_CLIENT_DIR) && python -m build --outdir $(CLI_STAGE_DIR)
-	python -m pip install --force-reinstall --no-deps $(CLI_STAGE_DIR)/sliderule_cli-*.whl
-	conda run -n sliderule --no-capture-output sh -c 'python -m pip install --force-reinstall --no-deps $(CLI_STAGE_DIR)/sliderule_cli-*.whl'
-
-cli-publish: cli ## build and publish the command line tool
 	@version=$$(cd $(CLI_CLIENT_DIR) && python -m setuptools_scm); \
 	@echo "Publishing the sliderule command line tool $$version"; \
 	case "$$version" in \
