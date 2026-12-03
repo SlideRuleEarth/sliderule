@@ -275,9 +275,6 @@ class RedirectError(Exception):
         self.description = description
         self.state = state
     def response(self):
-        parms = {'error': self.error, 'error_description': self.description}
-        if self.state:
-            parms['state'] = self.state
         return redirect_error(self.redirect, self.error, self.description, self.state)
 
 
@@ -358,7 +355,7 @@ def validate_redirect(redirect_uri):
     """
     # type check of parameter
     if not isinstance(redirect_uri, str):
-        raise OAuthError(400, 'invalid_redirect_uri', f'ivalid type {type(redirect_uri)}')
+        raise OAuthError(400, 'invalid_redirect_uri', f'invalid type {type(redirect_uri)}')
 
     # reject backslashes
     if ('\\' in redirect_uri):
@@ -839,6 +836,9 @@ def handle_callback(event, auth_provider: AuthProvider):
     client_id, redirect_uri_b64, client_state = payload.split(":", 2)
     redirect_uri = base64.urlsafe_b64decode(redirect_uri_b64.encode()).decode()
 
+    # check redirect
+    validate_redirect(redirect_uri)
+
     # check OAuth errors
     if error:
         return redirect_error(redirect_uri, error, error_description or error, client_state)
@@ -982,7 +982,7 @@ def redirect_to_frontend(redirect_uri, parms=None, cookie=None):
     - Host must be unambiguous (no backslashes, userinfo, or fragment)
     - Scheme must be https (or http only for localhost/127.0.0.1)
     """
-    # Validate uri host and scheme
+    # Validate uri host and scheme (should be redundant with earlier checks but is a final catch-all before redirecting)
     parsed = validate_redirect(redirect_uri)
 
     # Return response

@@ -6,6 +6,7 @@ These need no AWS resources or GitHub stub, so they can run on their own:
 
 import os
 import json
+import base64
 from unittest import mock
 import pytest
 
@@ -49,7 +50,14 @@ VALID_URIS = [
 # #######################
 
 @pytest.fixture
-def secretsmanager(monkeypatch):
+def trusted_hosts(monkeypatch):
+    """
+    Trust the test hosts, so redirect uris are only rejected for being ambiguous
+    """
+    monkeypatch.setattr(authenticator, "TRUSTED_REDIRECT_HOSTS", TRUSTED_HOSTS)
+
+@pytest.fixture
+def secretsmanager(monkeypatch, trusted_hosts):
     """
     Fake Secrets Manager with a private copy of the cache and test config,
     all restored afterwards so the integration tests are unaffected
@@ -59,8 +67,6 @@ def secretsmanager(monkeypatch):
     monkeypatch.setattr(authenticator.boto3, "client", mock.MagicMock(return_value=client))
     monkeypatch.setattr(authenticator, "_secrets_cache", authenticator._secrets_cache.copy()) # copy keeps the cache's type, so a set (C3) still fails
     monkeypatch.setattr(authenticator, "HMAC_SIGNING_KEY_ARN", HMAC_SECRET_NAME)
-    monkeypatch.setattr(authenticator, "TRUSTED_REDIRECT_HOSTS", TRUSTED_HOSTS)
-    monkeypatch.setattr(authenticator, "ALLOWED_REDIRECT_HOSTS", TRUSTED_HOSTS)
     monkeypatch.setattr(github_oauth, "GITHUB_CLIENT_SECRET_NAME", GITHUB_SECRET_NAME)
     return client
 
@@ -99,15 +105,16 @@ def test_basic_login_redirects_to_github(secretsmanager):
 
 # C1 - redirect uris that browsers and urllib parse differently are rejected
 @pytest.mark.parametrize("uri", AMBIGUOUS_URIS + [None])
-def test_contains_redirect_rejects_ambiguous(uri):
-    assert not authenticator.contains_redirect(uri, TRUSTED_HOSTS)
+def test_validate_redirect_rejects_ambiguous(uri, trusted_hosts):
+    with pytest.raises(authenticator.OAuthError):
+        authenticator.validate_redirect(uri)
 
 @pytest.mark.parametrize("uri", VALID_URIS)
-def test_contains_redirect_accepts_valid(uri):
-    assert authenticator.contains_redirect(uri, TRUSTED_HOSTS)
+def test_validate_redirect_accepts_valid(uri, trusted_hosts):
+    assert authenticator.validate_redirect(uri).hostname
 
 @pytest.mark.parametrize("uri", AMBIGUOUS_URIS)
-def test_register_rejects_ambiguous(uri):
+def test_register_rejects_ambiguous(uri, trusted_hosts):
     rsps = lambda_gateway({
         "rawPath": "/auth/github/register",
         "body": json.dumps({"redirect_uris": [uri]})
@@ -116,9 +123,23 @@ def test_register_rejects_ambiguous(uri):
     assert json.loads(rsps["body"])["error"] == "invalid_redirect_uri"
 
 @pytest.mark.parametrize("uri", AMBIGUOUS_URIS)
-def test_redirect_to_frontend_rejects_ambiguous(uri):
-    with pytest.raises(RuntimeError):
+def test_redirect_to_frontend_rejects_ambiguous(uri, trusted_hosts):
+    with pytest.raises(authenticator.OAuthError):
         authenticator.redirect_to_frontend(uri, parms={"code": "x"})
+
+# a signed state carrying a bad redirect gets a 400 before any session work
+# (validation inside the RedirectError handler would escape lambda_gateway)
+def test_callback_rejects_bad_redirect_in_state(secretsmanager, monkeypatch):
+    session_load = mock.MagicMock(side_effect=RuntimeError("missing"))
+    monkeypatch.setattr(authenticator, "session_load", session_load)
+    redirect_uri_b64 = base64.urlsafe_b64encode(b"bogus").decode()
+    state = authenticator.create_signed_state(f"some-client:{redirect_uri_b64}:mystate")
+    rsps = lambda_gateway({
+        "rawPath": "/auth/github/callback",
+        "queryStringParameters": {"code": "c", "state": state}
+    }, None)
+    assert rsps["statusCode"] == 400
+    session_load.assert_not_called()
 
 def test_basic_login_rejects_ambiguous(secretsmanager):
     rsps = lambda_gateway({
