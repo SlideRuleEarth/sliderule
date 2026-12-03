@@ -33,6 +33,9 @@ SESSION_TABLE = os.environ['SESSION_TABLE'] # DynamoDB
 PROJECT_BUCKET = os.environ["PROJECT_BUCKET"]
 USERS_FILENAME = os.environ["USERS_FILENAME"]
 
+# Org roles from lowest to highest; the highest role a user holds determines their scopes and limits
+ORG_ROLE_ORDER = ["guest", "affiliate", "member", "developer"]
+
 # Scopes for org roles
 ALLOWED_SCOPES = {
     "guest":        {"sliderule:access"},
@@ -89,6 +92,9 @@ _secrets_cache = {}
 # AWS KMS client for JWT signing (initialized lazily for lambda container reuse)
 _kms_client = None
 
+# Public half of the JWT signing key (fetched once per lambda container; the key behind an ARN never changes)
+_public_key = None
+
 # AWS DynamoDB client (initialized lazily for lambda container reuse)
 _dynamodb_client = None
 
@@ -144,6 +150,22 @@ def sign_with_kms(message_bytes):
         SigningAlgorithm='RSASSA_PKCS1_V1_5_SHA_256'
     )
     return response['Signature']
+
+
+def get_public_key():
+    """
+    Get the public half of the JWT signing key from KMS (cached for Lambda container reuse).
+
+    Returns a dictionary with the pem, the RSA modulus n and exponent e, and the kid;
+    the kid comes only from here, so the JWT header and the JWKS always agree.
+    """
+    global _public_key
+    if _public_key is None:
+        response = get_kms_client().get_public_key(KeyId=JWT_SIGNING_KEY_ARN)
+        _public_key = parse_rsa_public_key_spki(response["PublicKey"]) | {
+            "kid": response["KeyId"].split("/")[-1] # KMS always reports the key ARN (even when given an alias), so this is the key UUID
+        }
+    return _public_key
 
 
 def session_store(key, value, ttl):
@@ -572,7 +594,7 @@ def create_auth_token(metadata):
     header = {
         'alg': JWT_ALGORITHM,
         'typ': 'JWT',
-        'kid': JWT_SIGNING_KEY_ARN.split("/")[-1] # JWKS kid = key UUID
+        'kid': get_public_key()["kid"]
     }
 
     # Helper function
@@ -610,7 +632,7 @@ def authorize_user(username, scope, allowed_org_roles):
     org_roles = list_intersection(org_roles, allowed_org_roles)
     if len(org_roles) == 0: # downgrade to guest
         org_roles = ["guest"]
-    primary_role = org_roles[0]
+    primary_role = max(org_roles, key=ORG_ROLE_ORDER.index)
 
     # restrict scope to those allowed
     scope = list_intersection(scope, ALLOWED_SCOPES[primary_role])
@@ -1094,11 +1116,8 @@ def handle_pem(event):
     """
     Return the public key in PEM format (needed by HAProxy).
     """
-    # get public key from kms
-    kms = get_kms_client()
-    response = kms.get_public_key(KeyId=JWT_SIGNING_KEY_ARN)
-    der = response["PublicKey"]
-    parsed = parse_rsa_public_key_spki(der)
+    # get public key
+    parsed = get_public_key()
 
     # return response (must be manually returned because pem is NOT json)
     return {
@@ -1124,16 +1143,13 @@ def handle_jwks(event):
     def b64url_uint(n):
         return base64.urlsafe_b64encode(n.to_bytes((n.bit_length() + 7) // 8, "big")).rstrip(b"=").decode()
 
-    # get public key from kms
-    kms = get_kms_client()
-    response = kms.get_public_key(KeyId=JWT_SIGNING_KEY_ARN)
-    der = response["PublicKey"]
-    parsed = parse_rsa_public_key_spki(der)
+    # get public key
+    parsed = get_public_key()
     jwk = {
         "kty": "RSA",
         "alg": "RS256",
         "use": "sig",
-        "kid": response["KeyId"].split("/")[-1], # JWKS kid = key UUID
+        "kid": parsed["kid"],
         "n": b64url_uint(parsed["n"]),
         "e": b64url_uint(parsed["e"]),
     }

@@ -517,3 +517,76 @@ def test_sliderule_audience(scope, expected):
 def test_public_cluster_lookup_removed():
     assert not hasattr(authenticator, "get_public_cluster")
     assert not hasattr(authenticator, "PUBLIC_CLUSTER")
+
+# KMS public key - fetched once per container, and the only source of the kid
+KMS_KEY_ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+RSA_MODULUS = (1 << 2047) + 12345
+RSA_EXPONENT = 65537
+
+def rsa_spki_der(n, e):
+    from pyasn1.codec.der import encoder
+    from pyasn1.type import univ
+    from pyasn1_modules.rfc2459 import SubjectPublicKeyInfo
+    from pyasn1_modules.rfc2437 import RSAPublicKey
+    rsa = RSAPublicKey()
+    rsa["modulus"] = n
+    rsa["publicExponent"] = e
+    spki = SubjectPublicKeyInfo()
+    spki["algorithm"]["algorithm"] = univ.ObjectIdentifier("1.2.840.113549.1.1.1")
+    spki["algorithm"]["parameters"] = encoder.encode(univ.Null(""))
+    spki["subjectPublicKey"] = univ.BitString.fromOctetString(encoder.encode(rsa))
+    return encoder.encode(spki)
+
+@pytest.fixture
+def kms(monkeypatch):
+    client = mock.MagicMock()
+    client.get_public_key.return_value = {"KeyId": KMS_KEY_ARN, "PublicKey": rsa_spki_der(RSA_MODULUS, RSA_EXPONENT)}
+    client.sign.return_value = {"Signature": b"signature"}
+    monkeypatch.setattr(authenticator, "_kms_client", client)
+    monkeypatch.setattr(authenticator, "_public_key", None, raising=False) # raising=False so these tests also run against code without the cache
+    monkeypatch.setattr(authenticator, "JWT_SIGNING_KEY_ARN", "arn:aws:kms:us-east-1:123456789012:alias/jwt-signing") # an alias, so the kid cannot come from the arn
+    return client
+
+def jwt_header(token):
+    header_b64 = token.split(".")[0]
+    return json.loads(base64.urlsafe_b64decode(header_b64 + "=" * (-len(header_b64) % 4)))
+
+def b64url_uint_decode(value):
+    return int.from_bytes(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)), "big")
+
+def test_public_key_fetched_once(kms):
+    for _ in range(2):
+        assert lambda_gateway({"rawPath": "/auth/pem"}, None)["statusCode"] == 200
+        assert lambda_gateway({"rawPath": "/.well-known/jwks.json"}, None)["statusCode"] == 200
+        authenticator.create_auth_token({"sub": "octocat"})
+    assert kms.get_public_key.call_count == 1
+
+def test_kid_matches_jwks(kms):
+    jwk = json.loads(lambda_gateway({"rawPath": "/.well-known/jwks.json"}, None)["body"])["keys"][0]
+    token = authenticator.create_auth_token({"sub": "octocat"})
+    assert jwt_header(token)["kid"] == jwk["kid"] == "1234abcd-12ab-34cd-56ef-1234567890ab"
+    assert (b64url_uint_decode(jwk["n"]), b64url_uint_decode(jwk["e"])) == (RSA_MODULUS, RSA_EXPONENT)
+
+def test_pem_is_the_kms_key(kms):
+    pem = lambda_gateway({"rawPath": "/auth/pem"}, None)["body"]
+    body = "".join(pem.strip().splitlines()[1:-1])
+    assert base64.b64decode(body) == rsa_spki_der(RSA_MODULUS, RSA_EXPONENT)
+
+# the primary role is the highest role held, regardless of order in the users file
+DEVELOPER_SCOPES = sorted(authenticator.ALLOWED_SCOPES["developer"])
+ALL_ROLES = ["guest", "affiliate", "member", "developer"]
+
+@pytest.mark.parametrize("roles, allowed, max_nodes, admin", [
+    (["member", "developer"],   ALL_ROLES,                          100,    True),
+    (["developer", "member"],   ALL_ROLES,                          100,    True),
+    (["affiliate", "member"],   ALL_ROLES,                          10,     False),
+    (["member", "affiliate"],   ALL_ROLES,                          10,     False),
+    (["member", "developer"],   ["guest", "affiliate", "member"],   10,     False), # developer not allowed in this flow
+    (["unknown"],               ALL_ROLES,                          0,      False), # falls back to guest
+])
+def test_primary_role_is_highest(monkeypatch, roles, allowed, max_nodes, admin):
+    monkeypatch.setattr(authenticator, "get_user_file", lambda username: {"active": True, "org_roles": roles, "clusters": []})
+    monkeypatch.setattr(authenticator, "create_auth_token", lambda metadata: "jwt")
+    _, metadata = authenticator.authorize_user("octocat", DEVELOPER_SCOPES, allowed)
+    assert metadata["max_nodes"] == max_nodes
+    assert ("*" in metadata["aud"]) == admin
