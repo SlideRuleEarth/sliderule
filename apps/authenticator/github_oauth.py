@@ -3,7 +3,7 @@ import json
 import os
 import urllib.parse
 import requests
-from authenticator import *
+import authenticator
 
 # =============================================================================
 # GitHub Globals
@@ -19,7 +19,7 @@ GITHUB_API_URL = os.environ.get('GITHUB_API_URL','https://api.github.com')
 # GitHub Authentication Provider
 # =============================================================================
 
-class GitHubAuthProvider(AuthProvider):
+class GitHubAuthProvider(authenticator.AuthProvider):
 
     @staticmethod
     def get_user(authorization_str: str) -> str:
@@ -30,7 +30,7 @@ class GitHubAuthProvider(AuthProvider):
                 'Authorization': authorization_str,
                 'Accept': 'application/vnd.github.v3+json'
             },
-            timeout=HTTP_TIMEOUT_SECONDS
+            timeout=authenticator.HTTP_TIMEOUT_SECONDS
         )
 
         if response.status_code != 200:
@@ -47,14 +47,14 @@ class GitHubAuthProvider(AuthProvider):
     def get_auth_url(host_state: str) -> dict:
         # Build authorization URL
         auth_parms = {
-            'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-            'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback",
+            'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+            'redirect_uri': f"https://{authenticator.AUTHENTICATOR_HOSTNAME}/auth/github/callback",
             'scope': 'read:org',
             'state': host_state
         }
         auth_url = f"{GITHUB_AUTHORIZE_URL}?{urllib.parse.urlencode(auth_parms)}"
         # Return response
-        return json_response(302, None, headers={
+        return authenticator.json_response(302, None, headers={
             'Location': auth_url,
             'Cache-Control': 'no-cache, no-store, must-revalidate'
         })
@@ -74,12 +74,12 @@ class GitHubAuthProvider(AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-                'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_secret': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
                 'code': code,
-                'redirect_uri': f"https://{AUTHENTICATOR_HOSTNAME}/auth/github/callback"
+                'redirect_uri': f"https://{authenticator.AUTHENTICATOR_HOSTNAME}/auth/github/callback"
             },
-            timeout=HTTP_TIMEOUT_SECONDS
+            timeout=authenticator.HTTP_TIMEOUT_SECONDS
         )
 
         if response.status_code != 200:
@@ -90,7 +90,7 @@ class GitHubAuthProvider(AuthProvider):
         # GitHub reports an invalid or expired code as bad_verification_code;
         # any other error is a problem with this app's configuration, not the client's request
         if data.get('error') == 'bad_verification_code':
-            raise OAuthError(400, "invalid_grant", "authorization code is invalid or expired")
+            raise authenticator.OAuthError(400, "invalid_grant", "authorization code is invalid or expired")
         if 'error' in data:
             raise RuntimeError(f"GitHub OAuth error: {data.get('error_description', data['error'])}")
 
@@ -116,28 +116,28 @@ class GitHubAuthProvider(AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
                 'scope': 'read:org'
             },
-            timeout=HTTP_TIMEOUT_SECONDS
+            timeout=authenticator.HTTP_TIMEOUT_SECONDS
         )
 
         if response.status_code != 200:
             print(f"GitHub device code request failed: {response.status_code} {response.text}")
-            return json_response(500, {
+            return authenticator.json_response(500, {
                 'error': 'device_code_request_failed',
                 'error_description': f"GitHub returned status {response.status_code}"
             })
 
         data = response.json()
         if 'error' in data:
-            return json_response(400, {
+            return authenticator.json_response(400, {
                 'error': data.get('error'),
                 'error_description': data.get('error_description', 'Unknown error')
             })
 
         # Return the device code info to the client
-        return json_response(200, {
+        return authenticator.json_response(200, {
             'device_code': data.get('device_code'),
             'user_code': data.get('user_code'),
             'verification_uri': data.get('verification_uri'),
@@ -176,7 +176,7 @@ class GitHubAuthProvider(AuthProvider):
         # Retrieve device code
         device_code = parms.get('device_code')
         if not device_code:
-            raise OAuthError(400, 'missing_device_code', 'device_code is required')
+            raise authenticator.OAuthError(400, 'missing_device_code', 'device_code is required')
 
         # Poll GitHub for access token
         data = requests.post(
@@ -186,12 +186,12 @@ class GitHubAuthProvider(AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-                'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_secret': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
                 'device_code': device_code,
                 'grant_type': 'urn:ietf:params:oauth:grant-type:device_code'
             },
-            timeout=HTTP_TIMEOUT_SECONDS
+            timeout=authenticator.HTTP_TIMEOUT_SECONDS
         ).json()
 
         # Handle errors (not all are fatal)
@@ -200,7 +200,7 @@ class GitHubAuthProvider(AuthProvider):
 
             # authorization_pending means user hasn't authorized yet - keep polling
             if error == 'authorization_pending':
-                return json_response(202, {
+                return authenticator.json_response(202, {
                     'status': 'pending',
                     'error': error,
                     'error_description': data.get('error_description', 'Waiting for user authorization')
@@ -208,7 +208,7 @@ class GitHubAuthProvider(AuthProvider):
 
             # slow_down means client is polling too fast
             if error == 'slow_down':
-                return json_response(202, {
+                return authenticator.json_response(202, {
                     'status': 'pending',
                     'error': error,
                     'error_description': data.get('error_description', 'Polling too fast'),
@@ -216,7 +216,7 @@ class GitHubAuthProvider(AuthProvider):
                 })
 
             # Other errors are terminal
-            return json_response(400, {
+            return authenticator.json_response(400, {
                 'status': 'error',
                 'error': error,
                 'error_description': data.get('error_description', 'Authorization failed')
@@ -225,11 +225,11 @@ class GitHubAuthProvider(AuthProvider):
         # Authenticate user to get token and metadata (device flow supports all scopes)
         access_token = data['access_token'] # throws unhandled exception if not present
         username = GitHubAuthProvider.get_user(f'Bearer {access_token}')
-        scope = parms.get('scope', ' '.join(ALLOWED_SCOPES["developer"])).split()
-        token, metadata = authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
+        scope = parms.get('scope', ' '.join(authenticator.ALLOWED_SCOPES["developer"])).split()
+        token, metadata = authenticator.authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
 
         # Response with a successful authentication
-        return json_response(200, {
+        return authenticator.json_response(200, {
             "status": "success",
             "token": token,
             "metadata": metadata
