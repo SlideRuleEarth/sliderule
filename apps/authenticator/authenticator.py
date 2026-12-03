@@ -64,7 +64,6 @@ JWT_ALGORITHM = 'RS256'
 BASIC_CLIENT_ID = "BASIC"
 
 # OAuth2.1 configuration
-ALLOWED_REDIRECT_HOSTS      = TRUSTED_REDIRECT_HOSTS
 ALLOWED_GRANT_TYPES         = {"authorization_code"}
 IGNORED_GRANT_TYPES         = {"refresh_token"} # accepted at registration for client compatibility, but not granted
 ALLOWED_RESPONSE_TYPES      = {"code"}
@@ -279,7 +278,7 @@ class RedirectError(Exception):
         parms = {'error': self.error, 'error_description': self.description}
         if self.state:
             parms['state'] = self.state
-        return redirect_to_frontend(self.redirect, parms=parms)
+        return redirect_error(self.redirect, self.error, self.description, self.state)
 
 
 def load_client(client_id):
@@ -353,32 +352,54 @@ def list_intersection(list_1, list_2):
     return list_intersect
 
 
-def is_unambiguous_uri(uri):
+def validate_redirect(redirect_uri):
     """
-    Returns true if browsers and urllib agree on the host of the uri;
-    browsers read a backslash as '/', so "https://evil.com\\@trusted.host/" is
-    trusted.host to urllib but evil.com to a browser - reject backslashes,
-    userinfo, and fragments (not allowed in redirect uris per RFC 6749 3.1.2)
+    Checks for valid and accepted redirect
     """
-    if not isinstance(uri, str) or ('\\' in uri):
-        return False
-    parsed = urllib.parse.urlparse(uri)
-    return ('@' not in parsed.netloc) and (not parsed.fragment)
+    # type check of parameter
+    if not isinstance(redirect_uri, str):
+        raise OAuthError(400, 'invalid_redirect_uri', f'ivalid type {type(redirect_uri)}')
 
+    # reject backslashes
+    if ('\\' in redirect_uri):
+        raise OAuthError(400, 'invalid_redirect_uri', f'backslashes are not allowed')
 
-def contains_redirect(redirect_uri, valid_redirect_hosts):
-    """
-    Returns true if redirect_uri is in the list of allowed hosts
-    """
-    if not is_unambiguous_uri(redirect_uri):
-        return False
-    host = urllib.parse.urlparse(redirect_uri).hostname
-    if not host:
-        return False
-    for allowed_host in valid_redirect_hosts:
+    # parse the redirect uri
+    parsed = urllib.parse.urlparse(redirect_uri)
+    host = parsed.hostname
+    scheme = parsed.scheme.lower() if parsed.scheme else None
+
+    # check parsing
+    if (not parsed) or (not host) or (not scheme):
+        raise OAuthError(400, 'invalid_redirect_uri', f'failed to parse uri')
+
+    # check scheme
+    if scheme not in ('https', 'http'):
+        raise OAuthError(400, 'invalid_redirect_uri', f'invalid scheme {scheme}')
+    if (scheme == 'http') and (host not in LOOPBACK_HOSTS):
+        raise OAuthError(400, 'invalid_redirect_uri', f'invalid host {host}')
+
+    # reject fragments
+    if (parsed.fragment):
+        raise OAuthError(400, 'invalid_redirect_uri', f'fragments are not allowed')
+
+    # reject forbidden characters
+    if ('@' in parsed.netloc):
+        raise OAuthError(400, 'invalid_redirect_uri', f'forbidden characters in authority')
+
+    # check for allowed redirect
+    host_found = False
+    for allowed_host in TRUSTED_REDIRECT_HOSTS:
         if host == allowed_host or host.endswith('.' + allowed_host):
-            return True
-    return False
+            host_found = True
+            break
+
+    # reject unallowed redirects
+    if not host_found:
+        raise OAuthError(400, 'invalid_redirect_uri', f'redirect not allowed')
+
+    # return parsed uri
+    return parsed
 
 
 # =============================================================================
@@ -665,13 +686,9 @@ def handle_register(event):
     if not isinstance(redirect_uris, list) or len(redirect_uris) == 0:
         raise OAuthError(400, 'invalid_redirect_uri', 'redirect_uris must be a non-empty array')
 
-    # check each redirect uri
-    for uri in redirect_uris:
-        parsed = urllib.parse.urlparse(uri) if isinstance(uri, str) else None
-        if not parsed or not parsed.hostname or not ((parsed.scheme == 'https') or (parsed.scheme == 'http' and parsed.hostname in LOOPBACK_HOSTS)):
-            raise OAuthError(400, 'invalid_redirect_uri', f'redirect_uri "{uri}" must be https or http on a loopback host')
-        if not is_unambiguous_uri(uri):
-            raise OAuthError(400, 'invalid_redirect_uri', f'redirect_uri "{uri}" must not contain backslashes, userinfo, or a fragment')
+    # validate each redirect uri
+    for redirect_uri in redirect_uris:
+        validate_redirect(redirect_uri)
 
     # check client_name
     if not isinstance(client_name, str) or len(client_name) > 200:
@@ -744,9 +761,12 @@ def handle_login(event, auth_provider: AuthProvider):
     code_challenge          = parms.get("code_challenge")
     code_challenge_method   = parms.get("code_challenge_method")
 
-    # errors cannot be redirected until the client and redirect uri are validated (RFC 6749 4.1.2.1)
+    # validate redirect
+    validate_redirect(redirect_uri)
+
+    # check redirect matches session
     session = load_client(client_id)
-    if (redirect_uri not in session["redirect_uris"]) or (not contains_redirect(redirect_uri, ALLOWED_REDIRECT_HOSTS)):
+    if redirect_uri not in session["redirect_uris"]:
         raise OAuthError(400, "invalid_request", "invalid redirect_uri")
 
     # check response type
@@ -789,19 +809,17 @@ def handle_basic_login(event, auth_provider: AuthProvider):
     """
     # Get query parameters
     parms = event.get('queryStringParameters') or {}
-    host_redirect_uri = parms.get('redirect_uri')
+    redirect_uri = parms.get('redirect_uri')
 
-    # check redirect_uri against only the trusted redirect hosts
-    # (since this is the basic authorization flow)
-    if not host_redirect_uri or not contains_redirect(host_redirect_uri, TRUSTED_REDIRECT_HOSTS):
-        raise OAuthError(400, 'invalid_request', 'missing or invalid redirect_uri')
+    # validate redirect
+    validate_redirect(redirect_uri)
 
     # Create HMAC-signed state for CSRF protection (basic flow has no client state)
-    host_redirect_uri_b64 = base64.urlsafe_b64encode(host_redirect_uri.encode()).decode()
-    host_state = create_signed_state(f"{BASIC_CLIENT_ID}:{host_redirect_uri_b64}:")
+    redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
+    state = create_signed_state(f"{BASIC_CLIENT_ID}:{redirect_uri_b64}:")
 
     # return authorization url
-    return auth_provider.get_auth_url(host_state)
+    return auth_provider.get_auth_url(state)
 
 
 def handle_callback(event, auth_provider: AuthProvider):
@@ -820,8 +838,6 @@ def handle_callback(event, auth_provider: AuthProvider):
     payload = verify_signed_state(host_state) # verify state parameter FIRST (CSRF protection)
     client_id, redirect_uri_b64, client_state = payload.split(":", 2)
     redirect_uri = base64.urlsafe_b64decode(redirect_uri_b64.encode()).decode()
-    if not contains_redirect(redirect_uri, ALLOWED_REDIRECT_HOSTS):
-        raise OAuthError(400, "invalid_request", f"Invalid redirect uri: {redirect_uri}")
 
     # check OAuth errors
     if error:
@@ -838,10 +854,6 @@ def handle_callback(event, auth_provider: AuthProvider):
         access_token = auth_provider.exchange_code_for_token(auth_code)
         username = auth_provider.get_user(f'Bearer {access_token}')
         token, _ = authorize_user(username, ALLOWED_SCOPES["member"], ["member"])
-
-        # check redirect_uri against only the trusted redirect hosts (since this is the basic authorization flow)
-        if not contains_redirect(redirect_uri, TRUSTED_REDIRECT_HOSTS):
-            raise OAuthError(400, "invalid_request", f"Invalid redirect uri: {redirect_uri}")
 
         # redirect to frontend with JWT in cookie
         return redirect_to_frontend(redirect_uri, cookie=token)
@@ -924,10 +936,6 @@ def handle_token(event, auth_provider: AuthProvider):
     if session_code["redirect_uri"] != redirect_uri:
         raise RuntimeError(f"Mismatched redirect uri: {redirect_uri}")
 
-    # recheck redirect uri against allowed redirect hosts
-    if not contains_redirect(redirect_uri, ALLOWED_REDIRECT_HOSTS):
-        raise RuntimeError(f"Invalid redirect uri: {redirect_uri}")
-
     # verify challenge
     if not verify_code_challenge(code_verifier, session_code["code_challenge"]):
         raise RuntimeError("Failed to verify code challenge")
@@ -975,21 +983,7 @@ def redirect_to_frontend(redirect_uri, parms=None, cookie=None):
     - Scheme must be https (or http only for localhost/127.0.0.1)
     """
     # Validate uri host and scheme
-    if not is_unambiguous_uri(redirect_uri):
-        raise RuntimeError("Rejected redirect with ambiguous host")
-    parsed = urllib.parse.urlparse(redirect_uri)
-    host = parsed.hostname
-    scheme = parsed.scheme.lower() if parsed.scheme else ''
-    if not host or not scheme:
-        raise RuntimeError("Rejected redirect with missing host or scheme")
-
-    # Validate scheme: only https allowed, except http for localhost
-    if scheme not in ('https', 'http'):
-        raise RuntimeError(f"Rejected redirect with invalid scheme: {scheme}")
-
-    # http is only allowed for localhost development
-    if (scheme == 'http') and (host not in LOOPBACK_HOSTS):
-       raise RuntimeError(f"Rejected http redirect to non-localhost host: {host}")
+    parsed = validate_redirect(redirect_uri)
 
     # Return response
     if parms:
