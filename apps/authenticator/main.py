@@ -1,6 +1,5 @@
 import traceback
 import requests
-import github_oauth
 from github_oauth import GitHubAuthProvider
 from authenticator import *
 
@@ -31,11 +30,11 @@ def lambda_gateway(event, context):
         elif path == '/auth/github/pat':
             return handle_pat_login(event, GitHubAuthProvider())
 
-        # Device Flow (for CLI/Python Clients)
+        # GitHub Device Flow (for CLI/Python Clients)
         elif path == '/auth/github/device':
-            return github_oauth.handle_device_code_request(event)
+            return GitHubAuthProvider.handle_device_code_request(event)
         elif path == '/auth/github/device/poll':
-            return github_oauth.handle_device_poll(event)
+            return GitHubAuthProvider.handle_device_poll(event)
 
         # Refresh token (for CLI/Python Clients)
         elif path == '/auth/refresh':
@@ -61,7 +60,7 @@ def lambda_gateway(event, context):
             })
 
     # Upstream Errors (checked before ValueError since requests' JSONDecodeError subclasses it)
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         traceback.print_exc()
         return json_response(502, {
             'error': 'upstream_error',
@@ -69,7 +68,7 @@ def lambda_gateway(event, context):
         })
 
     # Parameter Errors
-    except ValueError as e:
+    except ValueError:
         traceback.print_exc()
         return json_response(400, {
             'error': 'invalid_request',
@@ -87,7 +86,7 @@ def lambda_gateway(event, context):
         return e.response()
 
     # Unhandled Errors
-    except Exception as e:
+    except Exception:
         traceback.print_exc()
         return json_response(500, {
             'error': 'internal_error',

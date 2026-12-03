@@ -100,143 +100,139 @@ class GitHubAuthProvider(AuthProvider):
 
         return access_token
 
+    @staticmethod
+    def handle_device_code_request(event):
+        """
+        Handle Device Flow initiation.
+        Returns device_code, user_code, and verification_uri for the user.
 
-# =============================================================================
-# Device Flow handlers (for CLI/Python clients)
-# =============================================================================
+        POST /auth/github/device
+        """
+        # Request device code from GitHub
+        response = requests.post(
+            GITHUB_DEVICE_CODE_URL,
+            headers={
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            data={
+                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'scope': 'read:org'
+            },
+            timeout=HTTP_TIMEOUT_SECONDS
+        )
 
-def handle_device_code_request(event):
-    """
-    Handle Device Flow initiation.
-    Returns device_code, user_code, and verification_uri for the user.
-
-    POST /auth/github/device
-    """
-    # Request device code from GitHub
-    response = requests.post(
-        GITHUB_DEVICE_CODE_URL,
-        headers={
-            'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        data={
-            'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-            'scope': 'read:org'
-        },
-        timeout=HTTP_TIMEOUT_SECONDS
-    )
-
-    if response.status_code != 200:
-        print(f"GitHub device code request failed: {response.status_code} {response.text}")
-        return json_response(500, {
-            'error': 'device_code_request_failed',
-            'error_description': f"GitHub returned status {response.status_code}"
-        })
-
-    data = response.json()
-    if 'error' in data:
-        return json_response(400, {
-            'error': data.get('error'),
-            'error_description': data.get('error_description', 'Unknown error')
-        })
-
-    # Return the device code info to the client
-    return json_response(200, {
-        'device_code': data.get('device_code'),
-        'user_code': data.get('user_code'),
-        'verification_uri': data.get('verification_uri'),
-        'verification_uri_complete': data.get('verification_uri_complete'),
-        'expires_in': data.get('expires_in'),
-        'interval': data.get('interval', 5)
-    })
-
-
-def handle_device_poll(event):
-    """
-    Handle Device Flow polling.
-    Client polls this endpoint with device_code to check if user has authorized.
-
-    POST /auth/github/device/poll
-    Body: { "device_code": "..." }
-
-    Returns:
-    - 200 with membership info if authorized
-    - 202 with authorization_pending if user hasn't authorized yet
-    - 400 with error if authorization failed or expired
-    """
-    # Get request body
-    body = event.get('body', '{}')
-    if event.get('isBase64Encoded', False):
-        body = base64.b64decode(body).decode('utf-8')
-
-    # Parse request body
-    try:
-        # Try JSON-encoded format
-        parms = json.loads(body) if body else {}
-    except json.JSONDecodeError:
-        # Try URL-encoded format
-        parms = dict(urllib.parse.parse_qsl(body))
-
-    # Retrieve device code
-    device_code = parms.get('device_code')
-    if not device_code:
-        raise OAuthError(400, 'missing_device_code', 'device_code is required')
-
-    # Poll GitHub for access token
-    data = requests.post(
-        GITHUB_TOKEN_URL,
-        headers={
-            'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        data={
-            'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-            'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
-            'device_code': device_code,
-            'grant_type': 'urn:ietf:params:oauth:grant-type:device_code'
-        },
-        timeout=HTTP_TIMEOUT_SECONDS
-    ).json()
-
-    # Handle errors (not all are fatal)
-    if 'error' in data:
-        error = data.get('error')
-
-        # authorization_pending means user hasn't authorized yet - keep polling
-        if error == 'authorization_pending':
-            return json_response(202, {
-                'status': 'pending',
-                'error': error,
-                'error_description': data.get('error_description', 'Waiting for user authorization')
+        if response.status_code != 200:
+            print(f"GitHub device code request failed: {response.status_code} {response.text}")
+            return json_response(500, {
+                'error': 'device_code_request_failed',
+                'error_description': f"GitHub returned status {response.status_code}"
             })
 
-        # slow_down means client is polling too fast
-        if error == 'slow_down':
-            return json_response(202, {
-                'status': 'pending',
-                'error': error,
-                'error_description': data.get('error_description', 'Polling too fast'),
-                'interval': data.get('interval', 10)
+        data = response.json()
+        if 'error' in data:
+            return json_response(400, {
+                'error': data.get('error'),
+                'error_description': data.get('error_description', 'Unknown error')
             })
 
-        # Other errors are terminal
-        return json_response(400, {
-            'status': 'error',
-            'error': error,
-            'error_description': data.get('error_description', 'Authorization failed')
+        # Return the device code info to the client
+        return json_response(200, {
+            'device_code': data.get('device_code'),
+            'user_code': data.get('user_code'),
+            'verification_uri': data.get('verification_uri'),
+            'verification_uri_complete': data.get('verification_uri_complete'),
+            'expires_in': data.get('expires_in'),
+            'interval': data.get('interval', 5)
         })
 
-    # Authenticate user to get token and metadata (device flow supports all scopes)
-    access_token = data['access_token'] # throws unhandled exception if not present
-    username = GitHubAuthProvider.get_user(f'Bearer {access_token}')
-    scope = parms.get('scope', ' '.join(ALLOWED_SCOPES["developer"])).split()
-    token, metadata = authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
+    @staticmethod
+    def handle_device_poll(event):
+        """
+        Handle Device Flow polling.
+        Client polls this endpoint with device_code to check if user has authorized.
 
-    # Response with a successful authentication
-    return json_response(200, {
-        "status": "success",
-        "token": token,
-        "metadata": metadata
-    }, headers={
-        "Cache-Control": "no-store" # never cache token responses (RFC 6749 5.1)
-    })
+        POST /auth/github/device/poll
+        Body: { "device_code": "..." }
+
+        Returns:
+        - 200 with membership info if authorized
+        - 202 with authorization_pending if user hasn't authorized yet
+        - 400 with error if authorization failed or expired
+        """
+        # Get request body
+        body = event.get('body', '{}')
+        if event.get('isBase64Encoded', False):
+            body = base64.b64decode(body).decode('utf-8')
+
+        # Parse request body
+        try:
+            # Try JSON-encoded format
+            parms = json.loads(body) if body else {}
+        except json.JSONDecodeError:
+            # Try URL-encoded format
+            parms = dict(urllib.parse.parse_qsl(body))
+
+        # Retrieve device code
+        device_code = parms.get('device_code')
+        if not device_code:
+            raise OAuthError(400, 'missing_device_code', 'device_code is required')
+
+        # Poll GitHub for access token
+        data = requests.post(
+            GITHUB_TOKEN_URL,
+            headers={
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            data={
+                'client_id': get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_secret': get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'device_code': device_code,
+                'grant_type': 'urn:ietf:params:oauth:grant-type:device_code'
+            },
+            timeout=HTTP_TIMEOUT_SECONDS
+        ).json()
+
+        # Handle errors (not all are fatal)
+        if 'error' in data:
+            error = data.get('error')
+
+            # authorization_pending means user hasn't authorized yet - keep polling
+            if error == 'authorization_pending':
+                return json_response(202, {
+                    'status': 'pending',
+                    'error': error,
+                    'error_description': data.get('error_description', 'Waiting for user authorization')
+                })
+
+            # slow_down means client is polling too fast
+            if error == 'slow_down':
+                return json_response(202, {
+                    'status': 'pending',
+                    'error': error,
+                    'error_description': data.get('error_description', 'Polling too fast'),
+                    'interval': data.get('interval', 10)
+                })
+
+            # Other errors are terminal
+            return json_response(400, {
+                'status': 'error',
+                'error': error,
+                'error_description': data.get('error_description', 'Authorization failed')
+            })
+
+        # Authenticate user to get token and metadata (device flow supports all scopes)
+        access_token = data['access_token'] # throws unhandled exception if not present
+        username = GitHubAuthProvider.get_user(f'Bearer {access_token}')
+        scope = parms.get('scope', ' '.join(ALLOWED_SCOPES["developer"])).split()
+        token, metadata = authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
+
+        # Response with a successful authentication
+        return json_response(200, {
+            "status": "success",
+            "token": token,
+            "metadata": metadata
+        }, headers={
+            "Cache-Control": "no-store" # never cache token responses (RFC 6749 5.1)
+        })
