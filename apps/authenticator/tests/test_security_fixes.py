@@ -8,6 +8,7 @@ import os
 import json
 import base64
 import uuid
+from datetime import datetime
 from urllib.parse import urlparse, parse_qsl, urlencode
 from unittest import mock
 import boto3
@@ -51,6 +52,8 @@ VALID_URIS = [
 
 CLIENT_REDIRECT_URI = "https://client.slideruleearth.io/cb"
 
+DYNAMODB = boto3.client("dynamodb", region_name="us-east-1") # only used for its exception classes; created before any test patches boto3
+
 GITHUB_EXCHANGE = github_oauth.GitHubAuthProvider.exchange_code_for_token # real one, before any test patches it
 
 # #######################
@@ -81,18 +84,25 @@ def secretsmanager(monkeypatch, trusted_hosts):
 @pytest.fixture
 def session_table(monkeypatch):
     """
-    In-memory replacement for the DynamoDB session table
+    In-memory replacement for the DynamoDB table, so the real session_store and
+    session_load (including their ttl handling) run; returns the items keyed by id
     """
-    table = {}
-    def store(key, value):
-        table[key] = value
-    def load(key, with_delete=False):
-        if key not in table:
-            raise RuntimeError(f"Missing session: {key}")
-        return table.pop(key) if with_delete else table[key]
-    monkeypatch.setattr(authenticator, "session_store", store)
-    monkeypatch.setattr(authenticator, "session_load", load)
-    return table
+    OK = {"ResponseMetadata": {"HTTPStatusCode": 200}}
+    items = {}
+    def put_item(Item):
+        items[Item["id"]] = Item
+        return OK
+    def get_item(Key):
+        return OK | ({"Item": items[Key["id"]]} if Key["id"] in items else {})
+    def delete_item(Key, ConditionExpression, ReturnValues):
+        if Key["id"] not in items:
+            raise DYNAMODB.exceptions.ConditionalCheckFailedException(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "The conditional request failed"}}, "DeleteItem")
+        return OK | {"Attributes": items.pop(Key["id"])}
+    table = mock.MagicMock(put_item=put_item, get_item=get_item, delete_item=delete_item)
+    table.meta.client = DYNAMODB
+    monkeypatch.setattr(authenticator, "_dynamodb_client", mock.MagicMock(Table=mock.MagicMock(return_value=table)))
+    return items
 
 @pytest.fixture
 def oauth_flow(secretsmanager, session_table, monkeypatch):
@@ -326,7 +336,7 @@ def test_token_rejects_reused_code(oauth_flow):
 
 def test_token_rejects_expired_code(oauth_flow):
     client_id, code, code_verifier = authorized_code()
-    oauth_flow[f"{client_id}/{code}"]["expiration"] = 0
+    oauth_flow[f"{client_id}/{code}"]["ttl"] = 0
     rsps = token(client_id, code, code_verifier)
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_grant"
@@ -337,13 +347,7 @@ def test_token_rejects_empty_request():
     assert json.loads(rsps["body"])["error"] == "invalid_request"
 
 # M4 - DynamoDB's conditional delete failure means the session is missing
-def test_session_load_missing_on_delete(monkeypatch):
-    dynamodb = boto3.client("dynamodb", region_name="us-east-1")
-    table = mock.MagicMock()
-    table.meta.client = dynamodb
-    table.delete_item.side_effect = dynamodb.exceptions.ConditionalCheckFailedException(
-        {"Error": {"Code": "ConditionalCheckFailedException", "Message": "The conditional request failed"}}, "DeleteItem")
-    monkeypatch.setattr(authenticator, "_dynamodb_client", mock.MagicMock(Table=mock.MagicMock(return_value=table)))
+def test_session_load_missing_on_delete(session_table):
     with pytest.raises(RuntimeError, match="Missing session"):
         authenticator.session_load("missing-key", with_delete=True)
 
@@ -380,3 +384,31 @@ def test_github_exchange_config_error_is_server_error(secretsmanager, monkeypatc
 def test_github_exchange_returns_token(secretsmanager, monkeypatch):
     github_token_response(monkeypatch, {"access_token": "gho_test"})
     assert GITHUB_EXCHANGE("github-code") == "gho_test"
+
+# expirations are enforced by the session ttl (DynamoDB deletes expired items lazily, so session_load must check)
+def test_session_ttls(oauth_flow):
+    now = int(datetime.now().timestamp())
+    client_id, code, _ = authorized_code()
+    assert abs(oauth_flow[client_id]["ttl"] - (now + authenticator.CLIENT_REGISTRATION_TTL)) <= 5
+    assert abs(oauth_flow[f"{client_id}/{code}"]["ttl"] - (now + authenticator.AUTHORIZATION_TTL)) <= 5
+    assert not [key for key in oauth_flow if "/challenge/" in key] # used up by the callback
+
+def test_token_rejects_expired_client(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    oauth_flow[client_id]["ttl"] = 0
+    rsps = token(client_id, code, code_verifier)
+    assert rsps["statusCode"] == 401
+    assert json.loads(rsps["body"])["error"] == "invalid_client"
+
+def test_callback_rejects_expired_challenge(oauth_flow):
+    client_id = register()
+    state = login(client_id, generate_code_verifier())
+    for key in [key for key in oauth_flow if "/challenge/" in key]:
+        oauth_flow[key]["ttl"] = 0
+    assert callback(state, "github-code")["error"] == "server_error"
+
+def test_signed_state_expires(secretsmanager, monkeypatch):
+    state = authenticator.create_signed_state("BASIC:abc:mystate")
+    monkeypatch.setattr(authenticator, "AUTHORIZATION_TTL", -1)
+    with pytest.raises(authenticator.OAuthError, match="expired state"):
+        authenticator.verify_signed_state(state)

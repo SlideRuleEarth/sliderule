@@ -278,19 +278,6 @@ class RedirectError(Exception):
         return redirect_error(self.redirect, self.error, self.description, self.state)
 
 
-def retrieve_registration(client_id):
-    """
-    Load a registered client; unknown or expired clients get invalid_client so they re-register
-    """
-    if not client_id:
-        raise OAuthError(400, "invalid_request", "missing client_id")
-    try:
-        client = session_load(client_id)
-    except RuntimeError as e:
-        raise OAuthError(401, "invalid_client", "unknown or expired client") from e
-    return client
-
-
 # =============================================================================
 # Authentication Provider
 # =============================================================================
@@ -923,7 +910,7 @@ def handle_token(event, auth_provider: AuthProvider):
     client_id       = parms.get('client_id')
     code_verifier   = parms.get('code_verifier')
 
-    # check the request before anything else, so a malformed request does load client or code
+    # check the request before anything else, so a malformed request does not load client or code
     if not grant_type:
         raise OAuthError(400, "invalid_request", "missing grant_type")
     if grant_type not in ALLOWED_GRANT_TYPES:
