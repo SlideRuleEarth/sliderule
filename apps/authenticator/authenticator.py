@@ -70,6 +70,7 @@ ALLOWED_RESPONSE_TYPES      = {"code"}
 ALLOWED_AUTH_METHODS        = {"none"}
 ALLOWED_CHALLENGE_METHODS   = {"S256"}
 CODE_CHALLENGE_PATTERN      = re.compile(r'[A-Za-z0-9_-]{43}') # base64url SHA-256 without padding
+CLIENT_CODE_PATTERN         = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4())
 LOOPBACK_HOSTS              = ('localhost', '127.0.0.1')
 
 # HTTP request timeout (seconds) - prevents Lambda from hanging on stalled connections
@@ -783,18 +784,20 @@ def handle_login(event, auth_provider: AuthProvider):
         if s not in registered_scope:
             raise RedirectError(redirect_uri, "invalid_scope", f"invalid scope: {s}", client_state)
 
-    # store the code challenge associated with session
-    session_store(f"{client_id}/challenge", {
+    # store the code challenge associated with this authorization request
+    # (keyed per request so concurrent logins with the same client cannot replace each other's challenge)
+    request_id = str(uuid.uuid4())
+    session_store(f"{client_id}/challenge/{request_id}", {
         "code_challenge": code_challenge,
         "redirect_uri": redirect_uri,
         "scope": requested_scope
     })
 
     # Create HMAC-signed state for CSRF protection
-    # the state includes the redirect_uri securely encoded
+    # the state includes the request id, the redirect_uri securely encoded,
     # and the original state provided by the client
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
-    host_state = create_signed_state(f"{client_id}:{redirect_uri_b64}:{client_state}")
+    host_state = create_signed_state(f"{client_id}:{request_id}:{redirect_uri_b64}:{client_state}")
 
     # Build GitHub authorization URL
     return auth_provider.get_auth_url(host_state)
@@ -811,9 +814,9 @@ def handle_basic_login(event, auth_provider: AuthProvider):
     # validate redirect
     validate_redirect(redirect_uri)
 
-    # Create HMAC-signed state for CSRF protection (basic flow has no client state)
+    # Create HMAC-signed state for CSRF protection (basic flow has no request id or client state)
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
-    state = create_signed_state(f"{BASIC_CLIENT_ID}:{redirect_uri_b64}:")
+    state = create_signed_state(f"{BASIC_CLIENT_ID}::{redirect_uri_b64}:")
 
     # return authorization url
     return auth_provider.get_auth_url(state)
@@ -833,7 +836,7 @@ def handle_callback(event, auth_provider: AuthProvider):
 
     # errors cannot be redirected until the state and redirect uri are validated
     payload = verify_signed_state(host_state) # verify state parameter FIRST (CSRF protection)
-    client_id, redirect_uri_b64, client_state = payload.split(":", 2)
+    client_id, request_id, redirect_uri_b64, client_state = payload.split(":", 3)
     redirect_uri = base64.urlsafe_b64decode(redirect_uri_b64.encode()).decode()
 
     # check redirect
@@ -858,9 +861,9 @@ def handle_callback(event, auth_provider: AuthProvider):
         # redirect to frontend with JWT in cookie
         return redirect_to_frontend(redirect_uri, cookie=token)
 
-    # get session challenge (and delete so it cannot be reused)
+    # get the challenge for this authorization request (and delete so it cannot be reused)
     try:
-        session_challenge = session_load(f"{client_id}/challenge", with_delete=True)
+        session_challenge = session_load(f"{client_id}/challenge/{request_id}", with_delete=True)
     except Exception as e:
         raise RedirectError(redirect_uri, "server_error", "unknown or already used authorization request", client_state) from e
 
@@ -918,8 +921,10 @@ def handle_token(event, auth_provider: AuthProvider):
     client_id       = parms.get('client_id')
     code_verifier   = parms.get('code_verifier')
 
-    # get sessions
+    # get sessions (codes are only ever uuids, so the key cannot reach a challenge or client record)
     session = load_client(client_id)
+    if not isinstance(client_code, str) or not CLIENT_CODE_PATTERN.fullmatch(client_code):
+        raise OAuthError(400, "invalid_grant", "missing or malformed code")
     session_code = session_load(f"{client_id}/{client_code}", with_delete=True)
 
     # check code expiration

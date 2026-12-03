@@ -3,6 +3,7 @@ from authenticator import create_signed_state
 from github_stub import *
 from urllib.parse import urlparse, parse_qsl
 import json
+import uuid
 
 # #######################
 # Globals
@@ -87,7 +88,7 @@ def test_invalid_state():
 def test_invalid_session():
     client_id = "bogus"
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
-    github_state = create_signed_state(f"{client_id}:{redirect_uri_b64}:{state}")
+    github_state = create_signed_state(f"{client_id}:{uuid.uuid4()}:{redirect_uri_b64}:{state}")
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)
@@ -99,7 +100,7 @@ def test_invalid_session():
 def test_invalid_redirect():
     bad_redirect = "bogus"
     redirect_uri_b64 = base64.urlsafe_b64encode(bad_redirect.encode()).decode()
-    github_state = create_signed_state(f"{register_rsps["client_id"]}:{redirect_uri_b64}:{state}")
+    github_state = create_signed_state(f"{register_rsps["client_id"]}:{uuid.uuid4()}:{redirect_uri_b64}:{state}")
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)

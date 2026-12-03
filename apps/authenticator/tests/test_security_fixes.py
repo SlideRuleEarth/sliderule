@@ -1,5 +1,5 @@
 """
-Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1).
+Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1, H2).
 These need no AWS resources or GitHub stub, so they can run on their own:
     pixi run pytest tests/test_security_fixes.py
 """
@@ -7,6 +7,8 @@ These need no AWS resources or GitHub stub, so they can run on their own:
 import os
 import json
 import base64
+import uuid
+from urllib.parse import urlparse, parse_qsl, urlencode
 from unittest import mock
 import pytest
 
@@ -17,6 +19,7 @@ os.environ.setdefault("USERS_FILENAME", "test-users.json")
 import authenticator
 import github_oauth
 from main import lambda_gateway
+from github_stub import generate_code_verifier, generate_code_challenge
 
 # #######################
 # Globals
@@ -45,6 +48,8 @@ VALID_URIS = [
     "http://localhost:8080/cb",
 ]
 
+CLIENT_REDIRECT_URI = "https://client.slideruleearth.io/cb"
+
 # #######################
 # Fixtures
 # #######################
@@ -69,6 +74,81 @@ def secretsmanager(monkeypatch, trusted_hosts):
     monkeypatch.setattr(authenticator, "HMAC_SIGNING_KEY_ARN", HMAC_SECRET_NAME)
     monkeypatch.setattr(github_oauth, "GITHUB_CLIENT_SECRET_NAME", GITHUB_SECRET_NAME)
     return client
+
+@pytest.fixture
+def session_table(monkeypatch):
+    """
+    In-memory replacement for the DynamoDB session table
+    """
+    table = {}
+    def store(key, value):
+        table[key] = value
+    def load(key, with_delete=False):
+        if key not in table:
+            raise RuntimeError(f"Missing session: {key}")
+        return table.pop(key) if with_delete else table[key]
+    monkeypatch.setattr(authenticator, "session_store", store)
+    monkeypatch.setattr(authenticator, "session_load", load)
+    return table
+
+@pytest.fixture
+def oauth_flow(secretsmanager, session_table, monkeypatch):
+    """
+    Full OAuth 2.1 flow with GitHub and JWT signing faked out
+    """
+    monkeypatch.setattr(github_oauth.GitHubAuthProvider, "exchange_code_for_token", staticmethod(lambda code: f"token-for-{code}"))
+    monkeypatch.setattr(github_oauth.GitHubAuthProvider, "get_user", staticmethod(lambda authorization: "octocat"))
+    monkeypatch.setattr(authenticator, "authorize_user", lambda username, scope, roles: ("jwt", {
+        "sub": username, "org_roles": ["guest"], "org": "SlideRuleEarth", "iat": 0, "exp": 0, "iss": "test"
+    }))
+    return session_table
+
+# #######################
+# Helper Functions
+# #######################
+
+def register():
+    rsps = lambda_gateway({
+        "rawPath": "/auth/github/register",
+        "body": json.dumps({"redirect_uris": [CLIENT_REDIRECT_URI]})
+    }, None)
+    assert rsps["statusCode"] == 201
+    return json.loads(rsps["body"])["client_id"]
+
+def login(client_id, code_verifier):
+    rsps = lambda_gateway({
+        "rawPath": "/auth/github/login",
+        "queryStringParameters": {
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": CLIENT_REDIRECT_URI,
+            "state": "client-state",
+            "code_challenge": generate_code_challenge(code_verifier),
+            "code_challenge_method": "S256"
+        }
+    }, None)
+    assert rsps["statusCode"] == 302
+    return dict(parse_qsl(urlparse(rsps["headers"]["Location"]).query))["state"]
+
+def callback(state, github_code):
+    rsps = lambda_gateway({
+        "rawPath": "/auth/github/callback",
+        "queryStringParameters": {"code": github_code, "state": state}
+    }, None)
+    assert rsps["statusCode"] == 302
+    return dict(parse_qsl(urlparse(rsps["headers"]["Location"]).query))
+
+def token(client_id, code, code_verifier):
+    return lambda_gateway({
+        "rawPath": "/auth/github/token",
+        "body": urlencode({
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CLIENT_REDIRECT_URI,
+            "client_id": client_id,
+            "code_verifier": code_verifier
+        })
+    }, None)
 
 # #######################
 # Test Functions
@@ -133,7 +213,7 @@ def test_callback_rejects_bad_redirect_in_state(secretsmanager, monkeypatch):
     session_load = mock.MagicMock(side_effect=RuntimeError("missing"))
     monkeypatch.setattr(authenticator, "session_load", session_load)
     redirect_uri_b64 = base64.urlsafe_b64encode(b"bogus").decode()
-    state = authenticator.create_signed_state(f"some-client:{redirect_uri_b64}:mystate")
+    state = authenticator.create_signed_state(f"some-client:{uuid.uuid4()}:{redirect_uri_b64}:mystate")
     rsps = lambda_gateway({
         "rawPath": "/auth/github/callback",
         "queryStringParameters": {"code": "c", "state": state}
@@ -164,3 +244,34 @@ def test_device_poll_uses_username(secretsmanager, monkeypatch):
     get_user.assert_called_once_with("Bearer gho_secret")
     assert authorize_user.call_args.args[0] == "octocat"
     assert "gho_secret" not in rsps["body"]
+
+# H2 - each login keeps its own challenge, even when two share a client
+def test_concurrent_logins_keep_their_own_challenge(oauth_flow):
+    client_id = register()
+    verifier_a, verifier_b = generate_code_verifier(), generate_code_verifier()
+    state_a = login(client_id, verifier_a)
+    state_b = login(client_id, verifier_b) # used to replace login a's challenge
+    code_a = callback(state_a, "github-code-a")["code"]
+    code_b = callback(state_b, "github-code-b")["code"]
+    assert token(client_id, code_a, verifier_a)["statusCode"] == 200
+    assert token(client_id, code_b, verifier_b)["statusCode"] == 200
+
+# H2 - a second login on the same client cannot bind the first login's code to its verifier
+def test_code_only_redeems_with_its_own_verifier(oauth_flow):
+    client_id = register()
+    victim_verifier, attacker_verifier = generate_code_verifier(), generate_code_verifier()
+    victim_state = login(client_id, victim_verifier)
+    login(client_id, attacker_verifier)
+    victim_code = callback(victim_state, "github-code-victim")["code"]
+    assert token(client_id, victim_code, attacker_verifier)["statusCode"] != 200
+
+# H2 - the token endpoint only accepts uuid codes, so it cannot reach (and delete) a challenge
+@pytest.mark.parametrize("code", ["challenge", "challenge/x", None])
+def test_token_rejects_non_uuid_code(oauth_flow, code):
+    client_id = register()
+    login(client_id, generate_code_verifier())
+    challenges = [key for key in oauth_flow if "/challenge/" in key]
+    rsps = token(client_id, code, generate_code_verifier())
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_grant"
+    assert all(key in oauth_flow for key in challenges)

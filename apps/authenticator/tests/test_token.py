@@ -107,7 +107,7 @@ def test_invalid_code():
     session = login()
     rqst = build_query_request('/auth/github/token', session | {"code": "bogus"})
     rsps = lambda_gateway(rqst, None)
-    assert rsps['statusCode'] == 500
+    assert rsps['statusCode'] == 400
 
 #
 # Test Invalid Grant Type
