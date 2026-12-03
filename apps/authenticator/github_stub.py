@@ -3,6 +3,7 @@ import hashlib
 import os
 import base64
 import json
+import urllib.parse
 
 # #######################
 # Globals
@@ -40,13 +41,20 @@ def generate_code_challenge(code_verifier: str) -> str:
 def build_query_request(path, query=None):
     return {
         "rawPath": path,
-        "queryStringParameters": (query != None) and query or {}
+        "queryStringParameters": query if query is not None else {}
     }
 
 def build_body_request(path, body=None):
     return {
         "rawPath": path,
-        "body": (body != None) and json.dumps(body) or ''
+        "body": json.dumps(body) if body is not None else ''
+    }
+
+def build_form_request(path, body=None):
+    return {
+        "rawPath": path,
+        "requestContext": {"http": {"method": "POST"}},
+        "body": urllib.parse.urlencode(body) if body is not None else ''
     }
 
 def check_dictionary(superset, subset):

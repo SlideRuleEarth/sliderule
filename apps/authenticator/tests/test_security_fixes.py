@@ -22,6 +22,7 @@ for name, value in {
     "HMAC_SIGNING_KEY_ARN":     "test-hmac-key",
     "TRUSTED_REDIRECT_HOSTS":   "localhost",
     "SESSION_TABLE":            "test-table",
+    "GITHUB_CLIENT_SECRET_NAME": "test/github-client",
     "PROJECT_BUCKET":           "test-bucket",
     "USERS_FILENAME":           "test-users.json",
 }.items():
@@ -173,6 +174,7 @@ def token(client_id, code, code_verifier, overrides=None):
     } | (overrides or {})
     return lambda_gateway({
         "rawPath": "/auth/github/token",
+        "requestContext": {"http": {"method": "POST"}},
         "body": urlencode({k: v for k, v in parms.items() if v is not None})
     }, None)
 
@@ -271,9 +273,9 @@ def test_device_poll_uses_username(secretsmanager, monkeypatch):
     get_user = mock.MagicMock(return_value="octocat")
     monkeypatch.setattr(github_oauth.GitHubAuthProvider, "get_user", staticmethod(get_user))
     authorize_user = mock.MagicMock(return_value=("jwt", {"sub": "octocat"}))
-    monkeypatch.setattr(github_oauth, "authorize_user", authorize_user)
+    monkeypatch.setattr(authenticator, "authorize_user", authorize_user)
 
-    rsps = github_oauth.handle_device_poll({"body": json.dumps({"device_code": "d"})})
+    rsps = github_oauth.GitHubAuthProvider.handle_device_poll({"body": json.dumps({"device_code": "d"})})
 
     assert rsps["statusCode"] == 200
     get_user.assert_called_once_with("Bearer gho_secret")
@@ -354,7 +356,7 @@ def test_token_rejects_expired_code(oauth_flow):
     assert json.loads(rsps["body"])["error"] == "invalid_grant"
 
 def test_token_rejects_empty_request():
-    rsps = lambda_gateway({"rawPath": "/auth/github/token"}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}}, None)
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_request"
 
@@ -417,7 +419,7 @@ def test_callback_rejects_expired_challenge(oauth_flow):
     state = login(client_id, generate_code_verifier())
     for key in [key for key in oauth_flow if "/challenge/" in key]:
         oauth_flow[key]["ttl"] = 0
-    assert callback(state, "github-code")["error"] == "server_error"
+    assert callback(state, "github-code")["error"] == "invalid_request"
 
 def test_signed_state_expires(secretsmanager, monkeypatch):
     state = authenticator.create_signed_state("BASIC:abc:mystate")
@@ -629,3 +631,128 @@ def test_web_client_registration_fits(trusted_hosts, session_table):
     body = json.dumps(WEB_CLIENT_REGISTRATION)
     assert len(body) < authenticator.MAX_REGISTRATION_BYTES // 8
     assert lambda_gateway({"rawPath": "/auth/github/register", "body": body}, None)["statusCode"] == 201
+
+# M5 - the token endpoint only takes a POST with a form encoded body, so codes stay out of URLs
+def test_token_rejects_get(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    parms = {"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier}
+    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "GET"}}, "queryStringParameters": parms}, None)
+    assert rsps["statusCode"] == 405
+    assert token(client_id, code, code_verifier)["statusCode"] == 200 # rejected before the code was used
+
+def test_token_ignores_query_string(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    parms = {"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier}
+    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}, "queryStringParameters": parms}, None)
+    assert rsps["statusCode"] == 400
+    assert token(client_id, code, code_verifier)["statusCode"] == 200
+
+def test_token_rejects_json_body(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    body = json.dumps({"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier})
+    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}, "body": body}, None)
+    assert rsps["statusCode"] == 400
+
+# M1 - a basic login only completes in the browser that started it
+def basic_login(redirect_uri="https://client.slideruleearth.io/"):
+    rsps = lambda_gateway({"rawPath": "/auth/github/basic/login", "queryStringParameters": {"redirect_uri": redirect_uri}}, None)
+    assert rsps["statusCode"] == 302
+    state = dict(parse_qsl(urlparse(rsps["headers"]["Location"]).query))["state"]
+    return state, rsps["headers"]["Set-Cookie"]
+
+def basic_callback(state, cookies):
+    return lambda_gateway({"rawPath": "/auth/github/callback", "queryStringParameters": {"code": "github-code", "state": state}, "cookies": cookies}, None)
+
+def test_basic_login_sets_binding_cookie(oauth_flow):
+    _, set_cookie = basic_login()
+    attributes = [a.strip() for a in set_cookie.split(";")]
+    assert attributes[0].startswith(f"{authenticator.LOGIN_BINDING_COOKIE}=")
+    assert {"Path=/", "Secure", "HttpOnly", "SameSite=Lax"} <= set(attributes)
+    assert not any(a.lower().startswith("domain=") for a in attributes) # host-only, never sent to other subdomains
+
+def test_basic_callback_same_browser(oauth_flow):
+    state, set_cookie = basic_login()
+    rsps = basic_callback(state, [set_cookie.split(";")[0]])
+    assert rsps["statusCode"] == 302
+    assert rsps["headers"]["Set-Cookie"].startswith("token=jwt;")
+
+def test_basic_callback_rejects_other_browser(oauth_flow):
+    attacker_state, _ = basic_login()                       # attacker starts a login and completes it on GitHub
+    _, victim_cookie = basic_login()                        # victim's browser holds its own binding
+    for cookies in [[], [victim_cookie.split(";")[0]], [f"{authenticator.LOGIN_BINDING_COOKIE}="]]:
+        rsps = basic_callback(attacker_state, cookies)      # victim is sent the attacker's callback url
+        assert rsps["statusCode"] == 400
+        assert "token=" not in rsps["headers"].get("Set-Cookie", "")
+
+def test_basic_callback_rejects_unbound_state(oauth_flow):
+    redirect_uri_b64 = base64.urlsafe_b64encode(b"https://client.slideruleearth.io/").decode()
+    state = authenticator.create_signed_state(f"{authenticator.BASIC_CLIENT_ID}::{redirect_uri_b64}:") # state from before browser binding
+    assert basic_callback(state, [f"{authenticator.LOGIN_BINDING_COOKIE}=anything"])["statusCode"] == 400
+
+# user mistakes are 4xx, not 500
+@pytest.mark.parametrize("path", ["/auth/github/pat", "/auth/github/device/poll"])
+@pytest.mark.parametrize("body", ["[1, 2]", "\"a string\"", "5"])
+def test_non_object_body_rejected(secretsmanager, path, body):
+    rsps = lambda_gateway({"rawPath": path, "body": body}, None)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_request"
+
+def test_device_poll_rejects_non_string_scope(secretsmanager, monkeypatch):
+    post = mock.MagicMock()
+    monkeypatch.setattr(github_oauth.requests, "post", post)
+    rsps = lambda_gateway({"rawPath": "/auth/github/device/poll", "body": json.dumps({"device_code": "d", "scope": ["sliderule:access"]})}, None)
+    assert rsps["statusCode"] == 400
+    post.assert_not_called() # rejected before GitHub hands out the token
+
+@pytest.mark.parametrize("github_status, status, error", [
+    (401, 401, "invalid_token"),    # expired, revoked, or mistyped PAT
+    (500, 502, "upstream_error"),   # GitHub's problem
+])
+def test_pat_rejected_by_github(monkeypatch, github_status, status, error):
+    monkeypatch.setattr(github_oauth.requests, "get", mock.MagicMock(return_value=mock.MagicMock(status_code=github_status, text="")))
+    rsps = lambda_gateway({"rawPath": "/auth/github/pat", "body": json.dumps({"pat": "ghp_bad"})}, None)
+    assert rsps["statusCode"] == status
+    assert json.loads(rsps["body"])["error"] == error
+
+@pytest.mark.parametrize("encoding", ["json", "form", "base64"])
+def test_pat_body_encodings(monkeypatch, encoding):
+    get_user = mock.MagicMock(return_value="octocat")
+    monkeypatch.setattr(github_oauth.GitHubAuthProvider, "get_user", staticmethod(get_user))
+    monkeypatch.setattr(authenticator, "authorize_user", lambda username, scope, roles: ("jwt", {"sub": username}))
+    body = {"json": json.dumps({"pat": "ghp_x"}), "form": "pat=ghp_x", "base64": base64.b64encode(b'{"pat": "ghp_x"}').decode()}[encoding]
+    rsps = lambda_gateway({"rawPath": "/auth/github/pat", "body": body, "isBase64Encoded": encoding == "base64"}, None)
+    assert rsps["statusCode"] == 200
+    get_user.assert_called_once_with("token ghp_x")
+
+def test_register_rejects_form_body(trusted_hosts, session_table):
+    rsps = lambda_gateway({"rawPath": "/auth/github/register", "body": urlencode({"redirect_uris": CLIENT_REDIRECT_URI})}, None)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_client_metadata"
+
+def test_callback_outage_is_server_error(oauth_flow, monkeypatch):
+    import botocore.exceptions
+    client_id = register()
+    state = login(client_id, generate_code_verifier())
+    monkeypatch.setattr(authenticator, "session_load", mock.MagicMock(side_effect=botocore.exceptions.EndpointConnectionError(endpoint_url="https://dynamodb")))
+    rsps = lambda_gateway({"rawPath": "/auth/github/callback", "queryStringParameters": {"code": "github-code", "state": state}}, None)
+    assert rsps["statusCode"] == 500 # not reported as an unknown or reused request
+
+# discovery documents agree, and only the OpenID one carries the OpenID-required ID token fields
+def test_discovery_documents():
+    oauth = json.loads(lambda_gateway({"rawPath": "/.well-known/oauth-authorization-server"}, None)["body"])
+    openid = json.loads(lambda_gateway({"rawPath": "/.well-known/openid-configuration"}, None)["body"])
+    assert "id_token_signing_alg_values_supported" not in oauth
+    assert {k: v for k, v in openid.items() if k in oauth} == oauth # openid is a superset of oauth
+    assert set(openid) - set(oauth) == {"subject_types_supported", "id_token_signing_alg_values_supported"}
+    assert openid["registration_endpoint"].endswith("/auth/github/register")
+    assert oauth["scopes_supported"] == sorted(oauth["scopes_supported"])
+
+@pytest.mark.parametrize("scope, expected", [
+    ([],                                            True),
+    (["sliderule:access"],                          True),
+    (["sliderule:access", "monitor:access"],        True),
+    (["sliderule:access", "sliderule:admin"],       False),
+    (["doctors"],                                   False),
+])
+def test_contains_scope(scope, expected):
+    assert authenticator.contains_scope(scope, authenticator.ALLOWED_SCOPES["member"]) == expected

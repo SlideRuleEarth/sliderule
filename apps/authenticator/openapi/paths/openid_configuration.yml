@@ -2,8 +2,9 @@ get:
   operationId: openidConfiguration
   summary: OpenID Connect Discovery
   description: >
-    Returns the OpenID Connect discovery document with issuer, JWKS URI,
-    and supported algorithms.
+    Returns the OpenID Connect discovery document: the same metadata as
+    /.well-known/oauth-authorization-server, plus the two fields OpenID Connect
+    Discovery requires. API Gateway JWT authorizers read jwks_uri from here.
   responses:
     '200':
       description: OpenID configuration

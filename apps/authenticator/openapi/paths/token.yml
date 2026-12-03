@@ -4,7 +4,9 @@ post:
   description: >
     Final stage of the OAuth 2.1 authorization code flow. Exchanges the
     authorization code for a JWT access token. Requires PKCE code_verifier
-    to prove possession of the original code_challenge.
+    to prove possession of the original code_challenge. Must be a POST with a
+    form-encoded body; parameters in the query string are ignored, so codes
+    and verifiers never appear in URLs.
   requestBody:
     required: true
     content:
@@ -41,5 +43,11 @@ post:
         application/json:
           schema:
             $ref: '../components/schemas/TokenResponse.yml'
+    '400':
+      $ref: '../components/responses/BadRequest.yml'
+    '401':
+      description: Unknown, expired, or malformed client_id (invalid_client)
+    '405':
+      description: Token requests must use POST
     '500':
       $ref: '../components/responses/InternalError.yml'

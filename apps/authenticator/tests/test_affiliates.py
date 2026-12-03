@@ -72,7 +72,7 @@ def test_nominal(username):
     with open("/tmp/authenticator-pytest-username.txt", "w") as file:
         username = file.write(f"{username}")
     session = login()
-    rqst = build_query_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/github/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
     def decode_part(part):

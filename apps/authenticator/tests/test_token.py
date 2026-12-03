@@ -70,7 +70,7 @@ def login():
 #
 def test_nominal():
     session = login()
-    rqst = build_query_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/github/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
     assert rsps['statusCode'] == 200, "make sure to run stub server"
@@ -85,7 +85,7 @@ def test_nominal():
 #
 def test_back_to_back():
     session = login()
-    rqst = build_query_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/github/token', session)
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 200
     rsps = lambda_gateway(rqst, None)
@@ -96,7 +96,7 @@ def test_back_to_back():
 #
 def test_invalid_session():
     session = login()
-    rqst = build_query_request('/auth/github/token', session | {"client_id": "bogus"})
+    rqst = build_form_request('/auth/github/token', session | {"client_id": "bogus"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 401
 
@@ -105,7 +105,7 @@ def test_invalid_session():
 #
 def test_invalid_code():
     session = login()
-    rqst = build_query_request('/auth/github/token', session | {"code": "bogus"})
+    rqst = build_form_request('/auth/github/token', session | {"code": "bogus"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -114,7 +114,7 @@ def test_invalid_code():
 #
 def test_invalid_grant_type():
     session = login()
-    rqst = build_query_request('/auth/github/token', session | {"grant_type": "general"})
+    rqst = build_form_request('/auth/github/token', session | {"grant_type": "general"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -123,7 +123,7 @@ def test_invalid_grant_type():
 #
 def test_invalid_redirect():
     session = login()
-    rqst = build_query_request('/auth/github/token', session | {"redirect_uri": "no-where-fast"})
+    rqst = build_form_request('/auth/github/token', session | {"redirect_uri": "no-where-fast"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -132,6 +132,6 @@ def test_invalid_redirect():
 #
 def test_invalid_verifier():
     session = login()
-    rqst = build_query_request('/auth/github/token', session | {"code_verifier": "just-my-own"})
+    rqst = build_form_request('/auth/github/token', session | {"code_verifier": "just-my-own"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400

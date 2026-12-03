@@ -1,9 +1,5 @@
 """
-GitHub OAuth Lambda Handler for SlideRule
-
-Supports two flows:
-1. Authorization Code Flow (for web clients)
-2. Device Flow (for CLI/Python clients)
+Authorization Lambda Handler for SlideRule
 """
 
 import base64
@@ -74,6 +70,7 @@ CODE_CHALLENGE_PATTERN      = re.compile(r'[A-Za-z0-9_-]{43}') # base64url SHA-2
 UUID_PATTERN                = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4()), used for client ids and codes
 CODE_VERIFIER_PATTERN       = re.compile(r'[A-Za-z0-9._~-]{43,128}') # RFC 7636 4.1
 MAX_REGISTRATION_BYTES      = 4096 # caps what an unauthenticated caller can write to the session table (billed per KB); the web client sends ~300 bytes
+LOGIN_BINDING_COOKIE        = "__Host-sliderule-login" # ties a basic login to the browser that started it (prevents login CSRF)
 LOOPBACK_IPS                = ('127.0.0.1', '::1') # loopback redirects may use any port (RFC 8252 7.3); urllib reports [::1] as ::1
 LOOPBACK_HOSTS              = ('localhost',) + LOOPBACK_IPS
 
@@ -181,7 +178,7 @@ def session_store(key, value, ttl):
         Item = {
             "id": key,
             "value": value,
-            "ttl": int(datetime.now().timestamp()) + ttl # seconds
+            "ttl": int(datetime.now(timezone.utc).timestamp()) + ttl # seconds
         },
     )
     if response["ResponseMetadata"]["HTTPStatusCode"] != 200:
@@ -220,7 +217,7 @@ def session_load(key, with_delete=False):
     if ("ttl" not in item) or ("value" not in item):
         raise RuntimeError(f"Missing session: {key}")
     # check time to live
-    now = int(datetime.now().timestamp())
+    now = int(datetime.now(timezone.utc).timestamp())
     expiration = item["ttl"]
     if now > expiration:
         raise RuntimeError(f"Expired value for {key}: {expiration}")
@@ -265,15 +262,68 @@ def json_response(status_code, body, headers=None):
         }
     }
     # add base headers
-    if headers != None:
+    if headers is not None:
         response['headers'] |= headers
     # add body
-    if body != None:
+    if body is not None:
         response |= {
             'body': json.dumps(body)
         }
     # return full response
     return response
+
+
+def parse_body(event, formats=("json", "form"), error="invalid_request", max_bytes=None):
+    """
+    Returns the request body as a dictionary; the body is base64-decoded first if API Gateway
+    encoded it, then parsed as JSON and/or form encoding (JSON is tried first when both are allowed)
+    """
+    # decode the body
+    try:
+        body = event.get('body') or ''
+        if event.get('isBase64Encoded'):
+            body = base64.b64decode(body).decode('utf-8')
+    except ValueError as e:
+        raise OAuthError(400, error, 'request body could not be decoded') from e
+
+    # check size
+    if (max_bytes is not None) and (len(body.encode('utf-8')) > max_bytes):
+        raise OAuthError(400, error, f'request body must not exceed {max_bytes} bytes')
+
+    # parse the body
+    parms = {} if not body else None
+    if (parms is None) and ("json" in formats):
+        try:
+            parms = json.loads(body)
+        except ValueError:
+            pass # not json, so try form encoding (if allowed)
+    if (parms is None) and ("form" in formats):
+        parms = dict(urllib.parse.parse_qsl(body))
+
+    # the body must be an object (a JSON array, string, or number is not)
+    if not isinstance(parms, dict):
+        expected = {"json": "a JSON object", "form": "form encoded"}
+        raise OAuthError(400, error, f'request body must be {" or ".join(expected[f] for f in formats)}')
+    return parms
+
+
+def get_cookie(event, name):
+    """
+    Returns the value of the named request cookie, or None
+    (API Gateway payload 2.0 delivers cookies as a list of name=value strings)
+    """
+    for cookie in event.get('cookies') or []:
+        cookie_name, _, value = cookie.partition('=')
+        if cookie_name.strip() == name:
+            return value.strip()
+    return None
+
+
+def browser_binding(browser_nonce):
+    """
+    The value a signed state carries to tie a basic login to the browser holding browser_nonce
+    """
+    return hashlib.sha256(browser_nonce.encode()).hexdigest()
 
 
 class OAuthError(Exception):
@@ -323,23 +373,11 @@ class AuthProvider(ABC):
 # General Helper Functions
 # =============================================================================
 
-def contains_scope(scope, scopes_to_check, check="any"):
+def contains_scope(scope, allowed_scopes):
     """
-    check="any": returns true if *any* element of the scope is in the scopes to check
-    check="all": returns true if "all" elements of the scope are in the scopes to check
+    Returns true if every element of scope is one of the allowed scopes
     """
-    if check == "any":
-        for s in scopes_to_check:
-            if s in scope:
-                return True
-        return False
-    elif check == "all":
-        for s in scope:
-            if s not in scopes_to_check:
-                return False
-        return True
-    else:
-        raise RuntimeError("invalid check")
+    return set(scope) <= set(allowed_scopes)
 
 
 def list_intersection(list_1, list_2):
@@ -523,7 +561,7 @@ def verify_signed_state(state):
 
 def verify_code_challenge(code_verifier, code_challenge):
     """
-    PCKE verification of code challenge
+    PKCE verification of code challenge
     """
     digest = hashlib.sha256(code_verifier.encode('ascii')).digest()
     expected_challenge = base64.urlsafe_b64encode(digest).rstrip(b'=').decode()
@@ -677,18 +715,8 @@ def handle_register(event):
     Dynamic Client Registration endpoint per RFC 7591.
     Validate and store client metadata (RFC 7591 requires a JSON body)
     """
-    # get request parameters
-    try:
-        body = event.get('body') or '{}'
-        if event.get("isBase64Encoded"):
-            body = base64.b64decode(body).decode("utf-8")
-        if len(body.encode("utf-8")) > MAX_REGISTRATION_BYTES:
-            raise OAuthError(400, 'invalid_client_metadata', f'request body must not exceed {MAX_REGISTRATION_BYTES} bytes')
-        parms = json.loads(body)
-    except ValueError as e:
-        raise OAuthError(400, 'invalid_client_metadata', 'request body must be a JSON object') from e
-    if not isinstance(parms, dict):
-        raise OAuthError(400, 'invalid_client_metadata', 'request body must be a JSON object')
+    # get request parameters (size capped, since an unauthenticated caller is writing to the session table)
+    parms = parse_body(event, formats=("json",), error='invalid_client_metadata', max_bytes=MAX_REGISTRATION_BYTES)
 
     # pull out the individual parameters
     redirect_uris       = parms.get('redirect_uris', [])
@@ -735,12 +763,12 @@ def handle_register(event):
     # check scope
     if not isinstance(scope, str):
         raise OAuthError(400, 'invalid_client_metadata', 'scope must be a space-separated string')
-    elif not contains_scope(scope.split(), ALLOWED_SCOPES["member"], check="all"):
+    elif not contains_scope(scope.split(), ALLOWED_SCOPES["member"]):
         raise OAuthError(400, 'invalid_client_metadata', 'invalid scope')
 
     # generate client credentials
     client_id = str(uuid.uuid4()) # stable, unique, and unguessable
-    now = int(datetime.now().timestamp()) # time of issuance
+    now = int(datetime.now(timezone.utc).timestamp()) # time of issuance
 
     # create client record
     client_record = {
@@ -844,12 +872,17 @@ def handle_basic_login(event, auth_provider: AuthProvider):
     # validate redirect
     validate_redirect(redirect_uri)
 
-    # Create HMAC-signed state for CSRF protection (basic flow has no request id or client state)
+    # Bind the login to this browser (login CSRF): the browser keeps a random value in a
+    # cookie, and the signed state carries its hash in place of a request id, so the callback
+    # only completes in the browser that started the login (basic flow has no client state)
+    browser_nonce = secrets.token_urlsafe(32)
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
-    state = create_signed_state(f"{BASIC_CLIENT_ID}::{redirect_uri_b64}:")
+    state = create_signed_state(f"{BASIC_CLIENT_ID}:{browser_binding(browser_nonce)}:{redirect_uri_b64}:")
 
-    # return authorization url
-    return auth_provider.get_auth_url(state)
+    # return authorization url (host-only cookie, sent back on GitHub's top-level redirect to the callback)
+    response = auth_provider.get_auth_url(state)
+    response['headers']['Set-Cookie'] = f'{LOGIN_BINDING_COOKIE}={browser_nonce}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={AUTHORIZATION_TTL}'
+    return response
 
 
 def handle_callback(event, auth_provider: AuthProvider):
@@ -871,6 +904,12 @@ def handle_callback(event, auth_provider: AuthProvider):
 
     # check redirect
     validate_redirect(redirect_uri)
+
+    # check a basic login was started by this browser (login CSRF)
+    if client_id == BASIC_CLIENT_ID:
+        browser_nonce = get_cookie(event, LOGIN_BINDING_COOKIE)
+        if (not browser_nonce) or (not hmac.compare_digest(browser_binding(browser_nonce), request_id)):
+            raise OAuthError(400, "invalid_request", "login was not started in this browser")
 
     # check OAuth errors
     if error:
@@ -894,8 +933,8 @@ def handle_callback(event, auth_provider: AuthProvider):
     # get the challenge for this authorization request (and delete so it cannot be reused)
     try:
         session_challenge = session_load(f"{client_id}/challenge/{request_id}", with_delete=True)
-    except Exception as e:
-        raise RedirectError(redirect_uri, "server_error", "unknown or already used authorization request", client_state) from e
+    except RuntimeError as e: # missing or expired; any other failure (e.g. DynamoDB unavailable) is a server error
+        raise RedirectError(redirect_uri, "invalid_request", "unknown, expired, or already used authorization request", client_state) from e
 
     # check redirect_uri (should match because we are the ones that stored it both places)
     if redirect_uri != session_challenge["redirect_uri"]:
@@ -905,7 +944,7 @@ def handle_callback(event, auth_provider: AuthProvider):
     scope = session_challenge["scope"]
 
     # check rules for scope
-    if not contains_scope(scope, ALLOWED_SCOPES["member"], check="all"):
+    if not contains_scope(scope, ALLOWED_SCOPES["member"]):
         raise RedirectError(redirect_uri, "invalid_scope", f"Invalid scope: {scope}", client_state)
 
     # generate unique code to return back to client
@@ -933,15 +972,12 @@ def handle_token(event, auth_provider: AuthProvider):
     """
     Final stage of authorization where client exchanges code for token.
     """
-    # Get request body
-    body = event.get('body', '{}')
-    if event.get('isBase64Encoded', False):
-        body = base64.b64decode(body).decode('utf-8')
-
-    # get request parameters
-    parms = dict(urllib.parse.parse_qsl(body))
-    if not parms:
-        parms = event.get('queryStringParameters') or {}
+    # token requests must be a POST with a form encoded body (RFC 6749 3.2), which keeps
+    # the code and code_verifier out of URLs and therefore out of access logs
+    method = event.get('requestContext', {}).get('http', {}).get('method')
+    if method != 'POST':
+        raise OAuthError(405, "invalid_request", "token requests must use POST")
+    parms = parse_body(event, formats=("form",))
 
     # pull out individual parameters
     grant_type      = parms.get('grant_type')
@@ -1077,14 +1113,7 @@ def handle_pat_login(event, auth_provider: AuthProvider):
     Client sends their PAT, and we verify it and return JWT and metadata.
     """
     # Parse request body
-    body = event.get('body', '{}')
-    if event.get('isBase64Encoded', False):
-        body = base64.b64decode(body).decode('utf-8')
-
-    try:
-        parms = json.loads(body) if body else {}
-    except json.JSONDecodeError:
-        parms = dict(urllib.parse.parse_qsl(body))
+    parms = parse_body(event)
 
     pat = parms.get('pat')
     if not pat:
@@ -1164,52 +1193,47 @@ def handle_jwks(event):
 
 
 # =============================================================================
-# OpenID Configuration Discovery
+# Discovery Documents
 # =============================================================================
+
+def discovery_metadata():
+    """
+    Authorization server metadata shared by both discovery documents, so they cannot disagree
+    """
+    base_url = f"https://{AUTHENTICATOR_HOSTNAME}"
+    return {
+        "issuer": base_url, # Validates that the metadata document it received came from the expected AS (prevents AS mix-up attacks).
+        "authorization_endpoint": f"{base_url}/auth/github/login", # Used by client as log in destination. Required for authorization_code grant.
+        "token_endpoint": f"{base_url}/auth/github/token", # Used by client for POSTs to exchange a code for a token.
+        "registration_endpoint": f"{base_url}/auth/github/register", # Dynamic client registration (RFC 7591)
+        "jwks_uri": f"{base_url}/.well-known/jwks.json", # fetching public key to verify JWT signatures
+        "response_types_supported": sorted(ALLOWED_RESPONSE_TYPES), # Only "code" for OAuth 2.1 (implicit/"token" is removed).
+        "grant_types_supported": sorted(ALLOWED_GRANT_TYPES),
+        "scopes_supported": sorted(ALLOWED_SCOPES["member"]), # only support member-level and third-party scopes for dynamically registered clients (sorted, so the document is the same in every container)
+        "token_endpoint_auth_methods_supported": sorted(ALLOWED_AUTH_METHODS), # "none" means no client_secret — authentication is handled by PKCE instead
+        "code_challenge_methods_supported": sorted(ALLOWED_CHALLENGE_METHODS), # S256 only — "plain" is removed in OAuth 2.1
+    }
+
 
 def handle_openid(event):
     """
-    Return standard compliant discovery response
+    Serve OpenID Connect discovery; API Gateway JWT authorizers (e.g. the provisioner's)
+    find jwks_uri through this document, so it must exist even though no ID tokens are issued
     """
-    # Build issuer URL from API host (for JWKS discovery at {iss}/.well-known/jwks.json)
-    issuer = f"https://{AUTHENTICATOR_HOSTNAME}"
-
-    # build response body
-    body = {
-        "issuer": issuer,
-        "jwks_uri": f"{issuer}/.well-known/jwks.json",
-        "authorization_endpoint": f"{issuer}/auth/github/login",
-        "token_endpoint": f"{issuer}/auth/github/token",
-        "response_types_supported": ["code"],
+    body = discovery_metadata() | {
+        # required by OpenID Connect Discovery 1.0, so present here only; SlideRule issues access tokens, not ID tokens
         "subject_types_supported": ["public"],
-        "id_token_signing_alg_values_supported": ["RS256"]
+        "id_token_signing_alg_values_supported": [JWT_ALGORITHM],
     }
-
-    # return response
     return json_response(200, body, headers={
         "Cache-Control": "public, max-age=3600"
     })
 
 
-def handle_authorization_server(event: dict) -> dict:
+def handle_authorization_server(event):
     """
     Serve OAuth 2.0 Authorization Server Metadata per RFC 8414.
     """
-    base_url = f"https://{AUTHENTICATOR_HOSTNAME}"
-    metadata = {
-        "issuer": base_url, # Validates that the metadata document it received came from the expected AS (prevents AS mix-up attacks).
-        "authorization_endpoint": f"{base_url}/auth/github/login", # Used by client as log in destination. Required for authorization_code grant.
-        "token_endpoint": f"{base_url}/auth/github/token", # Used by client for POSTs to exchange a code for a token.
-        "response_types_supported": ["code"], # Required — the response types this AS can produce. Only "code" for OAuth 2.1 (implicit/"token" is removed).
-        "scopes_supported": list(ALLOWED_SCOPES["member"]), # only support member-level and third-party scopes for dynamically registered clients
-        "token_endpoint_auth_methods_supported": ["none"], # "none" means no client_secret — authentication is handled by PKCE instead
-        "code_challenge_methods_supported": ["S256"], # S256 only — "plain" is removed in OAuth 2.1
-        "registration_endpoint": f"{base_url}/auth/github/register", # Dynamic client registration (RFC 7591)
-#        "revocation_endpoint": f"{base_url}/auth/revoke", # invalidate tokens on logout
-        "jwks_uri": f"{base_url}/.well-known/jwks.json", # fetching public key to verify JWT signatures
-        "id_token_signing_alg_values_supported": ["RS256"], # The signing algorithms used when issuing JWTs.
-        "grant_types_supported": list(ALLOWED_GRANT_TYPES),
-    }
-    return json_response(200, metadata, headers={
-            "Cache-Control": "public, max-age=3600"
-        })
+    return json_response(200, discovery_metadata(), headers={
+        "Cache-Control": "public, max-age=3600"
+    })

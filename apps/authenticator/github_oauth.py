@@ -1,5 +1,3 @@
-import base64
-import json
 import os
 import urllib.parse
 import requests
@@ -9,7 +7,7 @@ import authenticator
 # GitHub Globals
 # =============================================================================
 
-GITHUB_CLIENT_SECRET_NAME = os.environ.get('GITHUB_CLIENT_SECRET_NAME')
+GITHUB_CLIENT_SECRET_NAME = os.environ['GITHUB_CLIENT_SECRET_NAME']
 GITHUB_AUTHORIZE_URL = os.environ.get('GITHUB_AUTHORIZE_URL','https://github.com/login/oauth/authorize')
 GITHUB_TOKEN_URL = os.environ.get('GITHUB_TOKEN_URL','https://github.com/login/oauth/access_token')
 GITHUB_DEVICE_CODE_URL = os.environ.get('GITHUB_DEVICE_CODE_URL','https://github.com/login/device/code')
@@ -33,8 +31,12 @@ class GitHubAuthProvider(authenticator.AuthProvider):
             timeout=authenticator.HTTP_TIMEOUT_SECONDS
         )
 
+        # GitHub rejecting the token (expired, revoked, or mistyped) is the caller's mistake;
+        # any other failure is GitHub's, which main reports as an upstream error
+        if response.status_code == 401:
+            raise authenticator.OAuthError(401, "invalid_token", "GitHub did not accept the token")
         if response.status_code != 200:
-            raise Exception(f"Failed to get user info: {response.text}")
+            raise requests.HTTPError(f"Failed to get user info: {response.status_code} {response.text}", response=response)
 
         github_account = response.json()
         username = github_account.get("login")
@@ -63,9 +65,6 @@ class GitHubAuthProvider(authenticator.AuthProvider):
     def exchange_code_for_token(code: str) -> str:
         """
         Exchange authorization code for access token.
-        Using the host header field from the request as an added level of verification:
-        we check the host is allowed, and GitHub checks that it matches the original request.
-        The host header in this case does not get used for anything other than being checked.
         """
         response = requests.post(
             GITHUB_TOKEN_URL,
@@ -160,23 +159,18 @@ class GitHubAuthProvider(authenticator.AuthProvider):
         - 202 with authorization_pending if user hasn't authorized yet
         - 400 with error if authorization failed or expired
         """
-        # Get request body
-        body = event.get('body', '{}')
-        if event.get('isBase64Encoded', False):
-            body = base64.b64decode(body).decode('utf-8')
-
         # Parse request body
-        try:
-            # Try JSON-encoded format
-            parms = json.loads(body) if body else {}
-        except json.JSONDecodeError:
-            # Try URL-encoded format
-            parms = dict(urllib.parse.parse_qsl(body))
+        parms = authenticator.parse_body(event)
 
         # Retrieve device code
         device_code = parms.get('device_code')
         if not device_code:
             raise authenticator.OAuthError(400, 'missing_device_code', 'device_code is required')
+
+        # Retrieve requested scope (checked before polling, so a bad request does not use up the authorization)
+        scope = parms.get('scope', ' '.join(authenticator.ALLOWED_SCOPES["developer"]))
+        if not isinstance(scope, str):
+            raise authenticator.OAuthError(400, 'invalid_scope', 'scope must be a space-separated string')
 
         # Poll GitHub for access token
         data = requests.post(
@@ -225,8 +219,7 @@ class GitHubAuthProvider(authenticator.AuthProvider):
         # Authenticate user to get token and metadata (device flow supports all scopes)
         access_token = data['access_token'] # throws unhandled exception if not present
         username = GitHubAuthProvider.get_user(f'Bearer {access_token}')
-        scope = parms.get('scope', ' '.join(authenticator.ALLOWED_SCOPES["developer"])).split()
-        token, metadata = authenticator.authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
+        token, metadata = authenticator.authorize_user(username, scope.split(), ["guest", "affiliate", "member", "developer"])
 
         # Response with a successful authentication
         return authenticator.json_response(200, {
