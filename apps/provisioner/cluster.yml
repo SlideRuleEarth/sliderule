@@ -10,6 +10,10 @@ Parameters:
     Type: String
   AllowAnonymous:
     Type: String
+  IsPublic: # anyone authenticated (sliderule audience) can use the cluster
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
   Domain:
     Type: String
   Cluster:
@@ -416,6 +420,8 @@ Resources:
           Value: !Ref Version
         - Key: AllowAnonymous
           Value: !Ref AllowAnonymous
+        - Key: IsPublic
+          Value: !Ref IsPublic
         - Key: NodeCapacity
           Value: !Ref NodeCapacity
         - Key: SpotCapacity

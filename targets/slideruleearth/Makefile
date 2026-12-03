@@ -454,7 +454,7 @@ cluster-docker-push: ## push all cluster images to container registries (and doc
 
 cluster-deploy-candidate: ## deploy candidate public cluster
 	@echo "Deploying cluster <$(PUBLIC_CLUSTER)-$(TIMESTAMP)>"
-	sliderule-provisioner deploy --domain $(DOMAIN) --cluster $(PUBLIC_CLUSTER)-$(TIMESTAMP) --node_capacity 5 --spot_capacity 5 --ttl 525600 --version latest
+	sliderule-provisioner deploy --domain $(DOMAIN) --cluster $(PUBLIC_CLUSTER)-$(TIMESTAMP) --is_public true --node_capacity 5 --spot_capacity 5 --ttl 525600 --version latest
 
 cluster-go-live: ## switch dns entry of public cluster
 	aws cloudformation deploy \
@@ -531,7 +531,6 @@ authenticator-create: authenticator-build  ## creates the lambda authenticator f
 		--capabilities 	CAPABILITY_NAMED_IAM \
 		--region 		$(AWS_REGION) \
 		--parameters	ParameterKey=Domain,ParameterValue=$(DOMAIN) \
-						ParameterKey=PublicCluster,ParameterValue=$(PUBLIC_CLUSTER) \
 						ParameterKey=AuthenticatorHostname,ParameterValue=$(AUTHENTICATOR_HOSTNAME) \
 						ParameterKey=GitHubClientSecretName,ParameterValue=$(GITHUB_CLIENT_SECRET_NAME) \
 						ParameterKey=HostedZoneId,ParameterValue=$(HOSTED_ZONE_ID) \
@@ -564,7 +563,6 @@ authenticator-logs:
 authenticator-test: ## run authenticator tests
 	cd $(ROOT)/apps/authenticator && \
 	DOMAIN=localhost \
-	PUBLIC_CLUSTER=localhost \
 	AUTHENTICATOR_HOSTNAME=localhost \
 	GITHUB_CLIENT_SECRET_NAME=$(DOMAIN)/github-oauth-client \
 	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/github-oauth-hmac-key \

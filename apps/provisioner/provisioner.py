@@ -252,6 +252,7 @@ def populate_user_data(script, rqst, service, parms=None):
     content = Template(open(script).read()).safe_substitute(os.environ | {
         "VERSION": rqst["version"],
         "ALLOW_ANONYMOUS": json.dumps(rqst["allow_anonymous"]),
+        "IS_PUBLIC": json.dumps(rqst["is_public"]),
         "CLUSTER": rqst["cluster"],
         "SERVICE": service,
         **( parms if isinstance(parms, dict) else {} )
@@ -386,6 +387,12 @@ def validate_request(event, info):
             print(f'Access denied to {info["username"]}, node capacity: {node_capacity}, spot capacity: {spot_capacity}, max nodes: {info["maxNodes"]}')
             return None
 
+    # check public flag (written into the ilb user data script, so it must be a json boolean)
+    is_public = body.get("is_public", False)
+    if not isinstance(is_public, bool):
+        print(f'Access denied to {info["username"]}, invalid is_public: {is_public}')
+        return None
+
     # check ttl
     ttl = body.get("ttl")
     if ttl and ((int(ttl) > info["maxTTL"]) or (int(ttl) < MIN_TTL)):
@@ -402,6 +409,7 @@ def validate_request(event, info):
         "spot_capacity": spot_capacity,
         "ttl": ttl,
         "allow_anonymous": body.get("allow_anonymous", False),
+        "is_public": is_public,
         "version": body.get("version", "latest"),
         'branch': body.get("branch", "main")
     }
@@ -438,6 +446,7 @@ def deploy_handler(rqst, kind):
         state["parms"] = [
             {"ParameterKey": "Version", "ParameterValue": rqst["version"]},
             {"ParameterKey": "AllowAnonymous", "ParameterValue": json.dumps(rqst["allow_anonymous"])},
+            {"ParameterKey": "IsPublic", "ParameterValue": json.dumps(rqst["is_public"])},
             {"ParameterKey": "Domain", "ParameterValue": DOMAIN},
             {"ParameterKey": "Cluster", "ParameterValue": rqst["cluster"]},
             {"ParameterKey": "ProjectBucket", "ParameterValue": PROJECT_BUCKET},
@@ -627,6 +636,8 @@ def status_handler(rqst, kind):
                     state["version"] = tag["Value"]
                 if tag["Key"] == "AllowAnonymous":
                     state["allow_anonymous"] = tag["Value"]
+                if tag["Key"] == "IsPublic":
+                    state["is_public"] = tag["Value"]
                 if tag["Key"] == "NodeCapacity":
                     state["node_capacity"] = tag["Value"]
                 if tag["Key"] == "SpotCapacity":
@@ -701,7 +712,7 @@ def report_clusters_handler(cluster):
             details = status_handler({"cluster": cluster_name}, 'cluster')
             if details["statusCode"] == 200:
                 status = json.loads(details["body"])
-                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "node_capacity", "spot_capacity"] }
+                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "is_public", "node_capacity", "spot_capacity"] }
                 # get asgs for cluster and status them
                 report[cluster_name]["users"] = {}
                 asg_stack_names = get_cluster_stack_names(build_cluster_stack_name(cluster_name))

@@ -35,6 +35,10 @@ properties:
     type: boolean
     default: false
     description: Whether the cluster should allow anonymous access.
+  is_public:
+    type: boolean
+    default: false
+    description: Whether any authenticated user (any token with the sliderule audience) can use the cluster.
   version:
     type: string
     default: latest

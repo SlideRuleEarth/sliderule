@@ -13,6 +13,8 @@ additionalProperties:
       type: string
     allow_anonymous:
       type: string
+    is_public:
+      type: string
     node_capacity:
       type: string
     spot_capacity:

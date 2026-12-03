@@ -14,7 +14,6 @@ import os
 import re
 import uuid
 import boto3
-import requests
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -26,7 +25,6 @@ from abc import ABC, abstractmethod
 
 # Configuration from environment variables
 DOMAIN = os.environ['DOMAIN']
-PUBLIC_CLUSTER = os.environ['PUBLIC_CLUSTER']
 AUTHENTICATOR_HOSTNAME = os.environ['AUTHENTICATOR_HOSTNAME']
 JWT_SIGNING_KEY_ARN = os.environ['JWT_SIGNING_KEY_ARN'] # KMS key ARN for JWT signing (RS256 asymmetric)
 HMAC_SIGNING_KEY_ARN = os.environ['HMAC_SIGNING_KEY_ARN'] # Secrets Manager ARN for HMAC key (OAuth state signing)
@@ -84,7 +82,6 @@ JWT_EXPIRATION_HOURS = 24 # hours
 # Time to live for session state (database entries automatically deleted after this time)
 CLIENT_REGISTRATION_TTL = 12 * 60 * 60 # 12 hours (in seconds)
 AUTHORIZATION_TTL = 5 * 60 # 5 minutes (in seconds)
-PUBLIC_CLUSTER_PROBE_TTL = 5 * 60 # 5 minutes (in seconds)
 
 # Cache for secrets (Lambda container reuse)
 _secrets_cache = {}
@@ -97,10 +94,6 @@ _dynamodb_client = None
 
 # AWS S3 client (initialized lazily for lambda container reuse)
 _s3_client = None
-
-# Public cluster identity
-_public_cluster = None
-_public_cluster_last_probed = None
 
 # =============================================================================
 # AWS Helper Functions
@@ -545,42 +538,6 @@ def parse_rsa_public_key_spki(der_bytes):
 # Business Logic for Generating Tokens and Metadata
 # =============================================================================
 
-def get_public_cluster():
-    """
-    Returns the name of the public cluster.
-    """
-    # check cached public cluster
-    global _public_cluster, _public_cluster_last_probed
-    now = int(datetime.now().timestamp())
-    if not _public_cluster_last_probed or (now > (_public_cluster_last_probed + PUBLIC_CLUSTER_PROBE_TTL)):
-        _public_cluster = None # reset expired cache value
-
-    # probe public cluster
-    if not _public_cluster:
-        try:
-            # make discovery request
-            if DOMAIN == "localhost":
-                response = requests.get(f"http://localhost/discovery/whoami")
-            else:
-                response = requests.get(f"https://{PUBLIC_CLUSTER}.{DOMAIN}/discovery/whoami", timeout=HTTP_TIMEOUT_SECONDS)
-
-            # handle response
-            if response.status_code == 200:
-                # success - update cached entries and return public cluster
-                data = response.json()
-                _public_cluster = data.get('cluster')
-                _public_cluster_last_probed = now
-            else:
-                # error - log error code
-                raise RuntimeError(f"HTTP {response.status_code}")
-
-        except Exception as e:
-            print(f"Failed to get public cluster: {e}")
-
-    # return public cluster
-    return _public_cluster
-
-
 def generate_audience_list(clusters, org_roles, scope):
     """
     Returns a list of services user has access to.
@@ -596,6 +553,7 @@ def generate_audience_list(clusters, org_roles, scope):
     if 'monitor:access' in scope: # access to cluster monitor
         audiences.append('monitor')
     if 'sliderule:access' in scope: # access to cluster
+        audiences.append('sliderule') # anyone with cluster access can use clusters deployed with IsPublic
         if clusters: # all members can access services at subdomains tied to these clusters
             audiences.extend(clusters)
         if ("developer" in org_roles) and ('sliderule:admin' in scope): # developers can access all clusters
@@ -659,9 +617,6 @@ def authorize_user(username, scope, allowed_org_roles):
 
     # get allowed clusters
     clusters = user_info['clusters']
-    public_cluster_name = get_public_cluster()
-    if public_cluster_name and isinstance(public_cluster_name, str) and (public_cluster_name not in clusters):
-        clusters += [public_cluster_name]
 
     # build audience list (JWT claim)
     audience_list = generate_audience_list(clusters, org_roles, scope)

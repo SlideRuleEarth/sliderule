@@ -17,7 +17,6 @@ import pytest
 # authenticator reads these at import; only fill them in when run standalone
 for name, value in {
     "DOMAIN":                   "localhost",
-    "PUBLIC_CLUSTER":           "localhost",
     "AUTHENTICATOR_HOSTNAME":   "localhost",
     "JWT_SIGNING_KEY_ARN":      "test-jwt-key",
     "HMAC_SIGNING_KEY_ARN":     "test-hmac-key",
@@ -502,3 +501,19 @@ def test_register_rejects_redirect(trusted_hosts, session_table, redirect_uri):
 def test_redirect_replaces_existing_parameters(trusted_hosts):
     rsps = authenticator.redirect_to_frontend("https://client.slideruleearth.io/cb?app=1&code=old&state=old", parms={"code": "new", "state": "s"})
     assert parse_qsl(urlparse(rsps["headers"]["Location"]).query) == [("app", "1"), ("code", "new"), ("state", "s")]
+
+# public clusters - every token with sliderule:access carries the sliderule audience, so the
+# authenticator no longer needs to look up the public cluster's name
+@pytest.mark.parametrize("scope, expected", [
+    (["sliderule:access"],                          True),
+    (["provisioner:access"],                        False),
+    (["sliderule:access", "provisioner:access"],    True),
+])
+def test_sliderule_audience(scope, expected):
+    audiences = authenticator.generate_audience_list(["mycluster"], ["member"], scope)
+    assert ("sliderule" in audiences) == expected
+    assert ("mycluster" in audiences) == expected
+
+def test_public_cluster_lookup_removed():
+    assert not hasattr(authenticator, "get_public_cluster")
+    assert not hasattr(authenticator, "PUBLIC_CLUSTER")
