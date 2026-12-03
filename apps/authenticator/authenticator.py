@@ -89,7 +89,7 @@ CODE_EXPIRATION_SECONDS = 120 # seconds
 STATE_EXPIRATION_SECONDS = 120 # seconds
 
 # Cache for secrets (Lambda container reuse)
-_secrets_cache = {""}
+_secrets_cache = {}
 
 # AWS KMS client for JWT signing (initialized lazily for lambda container reuse)
 _kms_client = None
@@ -104,16 +104,17 @@ _s3_client = None
 # AWS Helper Functions
 # =============================================================================
 
-def get_secret(secret_name):
+def get_secret(secret_name, as_json=True):
     """
     Retrieve a secret from AWS Secrets Manager.
+    as_json=False returns the raw secret string (e.g. the generated HMAC key)
     """
     # since secrets are cached, the secrets manager client is not cached here
     # because this function should only be called on the initial container use
     if secret_name not in _secrets_cache:
         client = boto3.client('secretsmanager')
         response = client.get_secret_value(SecretId=secret_name)['SecretString']
-        _secrets_cache[secret_name] = json.loads(response)
+        _secrets_cache[secret_name] = json.loads(response) if as_json else response
     return _secrets_cache[secret_name]
 
 
@@ -315,7 +316,7 @@ class AuthProvider(ABC):
 
     @staticmethod
     @abstractmethod
-    def exchange_token_for_code(code: str) -> str: ...
+    def exchange_code_for_token(code: str) -> str: ...
 
 
 # =============================================================================
@@ -352,10 +353,25 @@ def list_intersection(list_1, list_2):
     return list_intersect
 
 
+def is_unambiguous_uri(uri):
+    """
+    Returns true if browsers and urllib agree on the host of the uri;
+    browsers read a backslash as '/', so "https://evil.com\\@trusted.host/" is
+    trusted.host to urllib but evil.com to a browser - reject backslashes,
+    userinfo, and fragments (not allowed in redirect uris per RFC 6749 3.1.2)
+    """
+    if not isinstance(uri, str) or ('\\' in uri):
+        return False
+    parsed = urllib.parse.urlparse(uri)
+    return ('@' not in parsed.netloc) and (not parsed.fragment)
+
+
 def contains_redirect(redirect_uri, valid_redirect_hosts):
     """
     Returns true if redirect_uri is in the list of allowed hosts
     """
+    if not is_unambiguous_uri(redirect_uri):
+        return False
     host = urllib.parse.urlparse(redirect_uri).hostname
     if not host:
         return False
@@ -387,7 +403,7 @@ def create_signed_state(payload=''):
     Returns:
         A signed state string
     """
-    signing_key = get_secret(HMAC_SIGNING_KEY_ARN)
+    signing_key = get_secret(HMAC_SIGNING_KEY_ARN, as_json=False)
     nonce = secrets.token_urlsafe(16)
     timestamp = str(int(datetime.now(timezone.utc).timestamp()))
 
@@ -428,7 +444,7 @@ def verify_signed_state(state):
     provided_signature = parts[-1]
 
     # Verify HMAC signature
-    signing_key = get_secret(HMAC_SIGNING_KEY_ARN)
+    signing_key = get_secret(HMAC_SIGNING_KEY_ARN, as_json=False)
     message = f"{nonce}:{timestamp_str}:{payload}"
     expected_signature = hmac.new(
         signing_key.encode(),
@@ -654,6 +670,8 @@ def handle_register(event):
         parsed = urllib.parse.urlparse(uri) if isinstance(uri, str) else None
         if not parsed or not parsed.hostname or not ((parsed.scheme == 'https') or (parsed.scheme == 'http' and parsed.hostname in LOOPBACK_HOSTS)):
             raise OAuthError(400, 'invalid_redirect_uri', f'redirect_uri "{uri}" must be https or http on a loopback host')
+        if not is_unambiguous_uri(uri):
+            raise OAuthError(400, 'invalid_redirect_uri', f'redirect_uri "{uri}" must not contain backslashes, userinfo, or a fragment')
 
     # check client_name
     if not isinstance(client_name, str) or len(client_name) > 200:
@@ -953,9 +971,12 @@ def redirect_to_frontend(redirect_uri, parms=None, cookie=None):
     to a malicious site. Respond with fully built redirection url to frontend.
 
     Security checks:
+    - Host must be unambiguous (no backslashes, userinfo, or fragment)
     - Scheme must be https (or http only for localhost/127.0.0.1)
     """
     # Validate uri host and scheme
+    if not is_unambiguous_uri(redirect_uri):
+        raise RuntimeError("Rejected redirect with ambiguous host")
     parsed = urllib.parse.urlparse(redirect_uri)
     host = parsed.hostname
     scheme = parsed.scheme.lower() if parsed.scheme else ''

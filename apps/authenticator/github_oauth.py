@@ -60,7 +60,7 @@ class GitHubAuthProvider(AuthProvider):
         })
 
     @staticmethod
-    def exchange_code_for_token(code: str) -> dict:
+    def exchange_code_for_token(code: str) -> str:
         """
         Exchange authorization code for access token.
         Using the host header field from the request as an added level of verification:
@@ -224,8 +224,9 @@ def handle_device_poll(event):
 
     # Authenticate user to get token and metadata (device flow supports all scopes)
     access_token = data['access_token'] # throws unhandled exception if not present
+    username = GitHubAuthProvider.get_user(f'Bearer {access_token}')
     scope = parms.get('scope', ' '.join(ALLOWED_SCOPES["developer"])).split()
-    token, metadata = authorize_user(f'Bearer {access_token}', scope, ["guest", "affiliate", "member", "developer"])
+    token, metadata = authorize_user(username, scope, ["guest", "affiliate", "member", "developer"])
 
     # Response with a successful authentication
     return json_response(200, {

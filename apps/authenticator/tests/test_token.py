@@ -1,4 +1,4 @@
-from github_oauth import lambda_gateway
+from main import lambda_gateway
 from github_stub import *
 from urllib.parse import urlparse, parse_qsl
 import json

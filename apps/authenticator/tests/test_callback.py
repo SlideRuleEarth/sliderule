@@ -1,4 +1,5 @@
-from github_oauth import lambda_gateway, create_signed_state
+from main import lambda_gateway
+from authenticator import create_signed_state
 from github_stub import *
 from urllib.parse import urlparse, parse_qsl
 import json
