@@ -73,6 +73,7 @@ ALLOWED_CHALLENGE_METHODS   = {"S256"}
 CODE_CHALLENGE_PATTERN      = re.compile(r'[A-Za-z0-9_-]{43}') # base64url SHA-256 without padding
 UUID_PATTERN                = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4()), used for client ids and codes
 CODE_VERIFIER_PATTERN       = re.compile(r'[A-Za-z0-9._~-]{43,128}') # RFC 7636 4.1
+MAX_REGISTRATION_BYTES      = 4096 # caps what an unauthenticated caller can write to the session table (billed per KB); the web client sends ~300 bytes
 LOOPBACK_IPS                = ('127.0.0.1', '::1') # loopback redirects may use any port (RFC 8252 7.3); urllib reports [::1] as ::1
 LOOPBACK_HOSTS              = ('localhost',) + LOOPBACK_IPS
 
@@ -681,6 +682,8 @@ def handle_register(event):
         body = event.get('body') or '{}'
         if event.get("isBase64Encoded"):
             body = base64.b64decode(body).decode("utf-8")
+        if len(body.encode("utf-8")) > MAX_REGISTRATION_BYTES:
+            raise OAuthError(400, 'invalid_client_metadata', f'request body must not exceed {MAX_REGISTRATION_BYTES} bytes')
         parms = json.loads(body)
     except ValueError as e:
         raise OAuthError(400, 'invalid_client_metadata', 'request body must be a JSON object') from e

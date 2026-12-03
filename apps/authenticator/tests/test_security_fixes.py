@@ -590,3 +590,42 @@ def test_primary_role_is_highest(monkeypatch, roles, allowed, max_nodes, admin):
     _, metadata = authenticator.authorize_user("octocat", DEVELOPER_SCOPES, allowed)
     assert metadata["max_nodes"] == max_nodes
     assert ("*" in metadata["aud"]) == admin
+
+# registration body is capped, so an unauthenticated caller cannot write large items to the session table
+WEB_CLIENT_REGISTRATION = { # what the web client sends (githubAuthStore.ts)
+    "redirect_uris": [CLIENT_REDIRECT_URI],
+    "client_name": "SlideRule Web Client",
+    "grant_types": ["authorization_code"],
+    "response_types": ["code"],
+    "token_endpoint_auth_method": "none",
+    "code_challenge_method": "S256",
+    "scope": "sliderule:access provisioner:access"
+}
+
+def registration_body(size):
+    """
+    Web client registration padded with an ignored field to exactly size bytes
+    """
+    body = json.dumps(WEB_CLIENT_REGISTRATION | {"logo_uri": ""})
+    return json.dumps(WEB_CLIENT_REGISTRATION | {"logo_uri": "x" * (size - len(body))})
+
+@pytest.mark.parametrize("size, status", [
+    (authenticator.MAX_REGISTRATION_BYTES,      201),
+    (authenticator.MAX_REGISTRATION_BYTES + 1,  400),
+    (400 * 1024,                                400), # DynamoDB's item limit
+])
+def test_registration_size_cap(trusted_hosts, session_table, size, status):
+    body = registration_body(size)
+    assert len(body) == size
+    assert lambda_gateway({"rawPath": "/auth/github/register", "body": body}, None)["statusCode"] == status
+    assert len(session_table) == (1 if status == 201 else 0)
+
+def test_registration_size_cap_applies_after_base64(trusted_hosts, session_table):
+    for size, status in [(authenticator.MAX_REGISTRATION_BYTES, 201), (authenticator.MAX_REGISTRATION_BYTES + 1, 400)]:
+        body = base64.b64encode(registration_body(size).encode()).decode()
+        assert lambda_gateway({"rawPath": "/auth/github/register", "body": body, "isBase64Encoded": True}, None)["statusCode"] == status
+
+def test_web_client_registration_fits(trusted_hosts, session_table):
+    body = json.dumps(WEB_CLIENT_REGISTRATION)
+    assert len(body) < authenticator.MAX_REGISTRATION_BYTES // 8
+    assert lambda_gateway({"rawPath": "/auth/github/register", "body": body}, None)["statusCode"] == 201
