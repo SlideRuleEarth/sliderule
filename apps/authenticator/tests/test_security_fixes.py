@@ -1,5 +1,5 @@
 """
-Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1, H2).
+Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1, H2, M4, M6).
 These need no AWS resources or GitHub stub, so they can run on their own:
     pixi run pytest tests/test_security_fixes.py
 """
@@ -10,6 +10,7 @@ import base64
 import uuid
 from urllib.parse import urlparse, parse_qsl, urlencode
 from unittest import mock
+import boto3
 import pytest
 
 # authenticator reads these at import; only fill them in when run standalone
@@ -49,6 +50,8 @@ VALID_URIS = [
 ]
 
 CLIENT_REDIRECT_URI = "https://client.slideruleearth.io/cb"
+
+GITHUB_EXCHANGE = github_oauth.GitHubAuthProvider.exchange_code_for_token # real one, before any test patches it
 
 # #######################
 # Fixtures
@@ -138,17 +141,27 @@ def callback(state, github_code):
     assert rsps["statusCode"] == 302
     return dict(parse_qsl(urlparse(rsps["headers"]["Location"]).query))
 
-def token(client_id, code, code_verifier):
+def token(client_id, code, code_verifier, overrides=None):
+    parms = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": CLIENT_REDIRECT_URI,
+        "client_id": client_id,
+        "code_verifier": code_verifier
+    } | (overrides or {})
     return lambda_gateway({
         "rawPath": "/auth/github/token",
-        "body": urlencode({
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": CLIENT_REDIRECT_URI,
-            "client_id": client_id,
-            "code_verifier": code_verifier
-        })
+        "body": urlencode({k: v for k, v in parms.items() if v is not None})
     }, None)
+
+def authorized_code():
+    """
+    Run register, login, and callback; returns what a client needs for /token
+    """
+    client_id = register()
+    code_verifier = generate_code_verifier()
+    code = callback(login(client_id, code_verifier), "github-code")["code"]
+    return client_id, code, code_verifier
 
 # #######################
 # Test Functions
@@ -244,6 +257,7 @@ def test_device_poll_uses_username(secretsmanager, monkeypatch):
     get_user.assert_called_once_with("Bearer gho_secret")
     assert authorize_user.call_args.args[0] == "octocat"
     assert "gho_secret" not in rsps["body"]
+    assert rsps["headers"]["Cache-Control"] == "no-store" # M6
 
 # H2 - each login keeps its own challenge, even when two share a client
 def test_concurrent_logins_keep_their_own_challenge(oauth_flow):
@@ -275,3 +289,94 @@ def test_token_rejects_non_uuid_code(oauth_flow, code):
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_grant"
     assert all(key in oauth_flow for key in challenges)
+
+# M4 - malformed requests get 400 and leave the code usable
+@pytest.mark.parametrize("overrides, error", [
+    ({"grant_type": None},              "invalid_request"),
+    ({"grant_type": "refresh_token"},   "unsupported_grant_type"),
+    ({"grant_type": "general"},         "unsupported_grant_type"),
+    ({"code_verifier": None},           "invalid_request"),
+    ({"code_verifier": "too-short"},    "invalid_request"),
+])
+def test_token_rejects_malformed_request(oauth_flow, overrides, error):
+    client_id, code, code_verifier = authorized_code()
+    rsps = token(client_id, code, code_verifier, overrides)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == error
+    assert token(client_id, code, code_verifier)["statusCode"] == 200
+
+# M4 - a code that fails verification gets 400 invalid_grant and is used up
+@pytest.mark.parametrize("overrides", [
+    {"redirect_uri": "https://client.slideruleearth.io/other"},
+    {"code_verifier": generate_code_verifier()},
+])
+def test_token_rejects_mismatched_request(oauth_flow, overrides):
+    client_id, code, code_verifier = authorized_code()
+    rsps = token(client_id, code, code_verifier, overrides)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_grant"
+    assert token(client_id, code, code_verifier)["statusCode"] == 400
+
+def test_token_rejects_reused_code(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    assert token(client_id, code, code_verifier)["statusCode"] == 200
+    rsps = token(client_id, code, code_verifier)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_grant"
+
+def test_token_rejects_expired_code(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    oauth_flow[f"{client_id}/{code}"]["expiration"] = 0
+    rsps = token(client_id, code, code_verifier)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_grant"
+
+def test_token_rejects_empty_request():
+    rsps = lambda_gateway({"rawPath": "/auth/github/token"}, None)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_request"
+
+# M4 - DynamoDB's conditional delete failure means the session is missing
+def test_session_load_missing_on_delete(monkeypatch):
+    dynamodb = boto3.client("dynamodb", region_name="us-east-1")
+    table = mock.MagicMock()
+    table.meta.client = dynamodb
+    table.delete_item.side_effect = dynamodb.exceptions.ConditionalCheckFailedException(
+        {"Error": {"Code": "ConditionalCheckFailedException", "Message": "The conditional request failed"}}, "DeleteItem")
+    monkeypatch.setattr(authenticator, "_dynamodb_client", mock.MagicMock(Table=mock.MagicMock(return_value=table)))
+    with pytest.raises(RuntimeError, match="Missing session"):
+        authenticator.session_load("missing-key", with_delete=True)
+
+# M6 - responses carrying a token are never cached
+def test_token_response_not_cached(oauth_flow):
+    rsps = token(*authorized_code())
+    assert rsps["statusCode"] == 200
+    assert rsps["headers"]["Cache-Control"] == "no-store"
+
+def test_pat_response_not_cached(oauth_flow):
+    rsps = lambda_gateway({"rawPath": "/auth/github/pat", "body": json.dumps({"pat": "ghp_test"})}, None)
+    assert rsps["statusCode"] == 200
+    assert rsps["headers"]["Cache-Control"] == "no-store"
+
+# M4 - GitHub rejecting the code is the client's invalid_grant, not a server error
+def github_token_response(monkeypatch, body):
+    rsps = mock.MagicMock(status_code=200)
+    rsps.json.return_value = body
+    monkeypatch.setattr(github_oauth.requests, "post", mock.MagicMock(return_value=rsps))
+
+def test_token_github_rejects_code(oauth_flow, monkeypatch):
+    client_id, code, code_verifier = authorized_code()
+    monkeypatch.setattr(github_oauth.GitHubAuthProvider, "exchange_code_for_token", staticmethod(GITHUB_EXCHANGE))
+    github_token_response(monkeypatch, {"error": "bad_verification_code", "error_description": "The code passed is incorrect or expired."})
+    rsps = token(client_id, code, code_verifier)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_grant"
+
+def test_github_exchange_config_error_is_server_error(secretsmanager, monkeypatch):
+    github_token_response(monkeypatch, {"error": "incorrect_client_credentials"})
+    with pytest.raises(RuntimeError):
+        GITHUB_EXCHANGE("github-code")
+
+def test_github_exchange_returns_token(secretsmanager, monkeypatch):
+    github_token_response(monkeypatch, {"access_token": "gho_test"})
+    assert GITHUB_EXCHANGE("github-code") == "gho_test"

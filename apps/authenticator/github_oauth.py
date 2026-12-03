@@ -87,6 +87,10 @@ class GitHubAuthProvider(AuthProvider):
 
         data = response.json()
 
+        # GitHub reports an invalid or expired code as bad_verification_code;
+        # any other error is a problem with this app's configuration, not the client's request
+        if data.get('error') == 'bad_verification_code':
+            raise OAuthError(400, "invalid_grant", "authorization code is invalid or expired")
         if 'error' in data:
             raise RuntimeError(f"GitHub OAuth error: {data.get('error_description', data['error'])}")
 
@@ -233,4 +237,6 @@ def handle_device_poll(event):
         "status": "success",
         "token": token,
         "metadata": metadata
+    }, headers={
+        "Cache-Control": "no-store" # never cache token responses (RFC 6749 5.1)
     })

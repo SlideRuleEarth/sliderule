@@ -71,6 +71,7 @@ ALLOWED_AUTH_METHODS        = {"none"}
 ALLOWED_CHALLENGE_METHODS   = {"S256"}
 CODE_CHALLENGE_PATTERN      = re.compile(r'[A-Za-z0-9_-]{43}') # base64url SHA-256 without padding
 CLIENT_CODE_PATTERN         = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4())
+CODE_VERIFIER_PATTERN       = re.compile(r'[A-Za-z0-9._~-]{43,128}') # RFC 7636 4.1
 LOOPBACK_HOSTS              = ('localhost', '127.0.0.1')
 
 # HTTP request timeout (seconds) - prevents Lambda from hanging on stalled connections
@@ -79,14 +80,9 @@ HTTP_TIMEOUT_SECONDS = 15 # seconds
 # Token time to live (hours) - token invalid after this much time past issuance
 JWT_EXPIRATION_HOURS = 24 # hours
 
-# Session time to live (hours) - database entries automatically deleted after this time
-SESSION_EXPIRATION_HOURS = 12 # hours
-
-# Session Code time to live (seconds) - codes returned to user must be exchanged in this amount of time
-CODE_EXPIRATION_SECONDS = 120 # seconds
-
-# OAuth state expiration (seconds) - state tokens older than this are rejected
-STATE_EXPIRATION_SECONDS = 120 # seconds
+# Time to live for session state (database entries automatically deleted after this time)
+CLIENT_REGISTRATION_TTL = 12 * 60 * 60 # 12 hours (in seconds)
+AUTHORIZATION_TTL = 5 * 60 # 5 minutes (in seconds)
 
 # Cache for secrets (Lambda container reuse)
 _secrets_cache = {}
@@ -151,7 +147,7 @@ def sign_with_kms(message_bytes):
     return response['Signature']
 
 
-def session_store(key, value):
+def session_store(key, value, ttl):
     """
     Stores a key/value pair into the DynamoDB table
     """
@@ -163,7 +159,7 @@ def session_store(key, value):
         Item = {
             "id": key,
             "value": value,
-            "ttl": int(datetime.now().timestamp()) + (SESSION_EXPIRATION_HOURS * 60 * 60) # seconds
+            "ttl": int(datetime.now().timestamp()) + ttl # seconds
         },
     )
     if response["ResponseMetadata"]["HTTPStatusCode"] != 200:
@@ -181,11 +177,14 @@ def session_load(key, with_delete=False):
     table = _dynamodb_client.Table(SESSION_TABLE)
     # retrieve data at 'key'
     if with_delete: # atomic fetch and delete
-        response = table.delete_item(
-            Key={"id": key},
-            ConditionExpression = "attribute_exists(id)",
-            ReturnValues="ALL_OLD"
-        )
+        try:
+            response = table.delete_item(
+                Key={"id": key},
+                ConditionExpression = "attribute_exists(id)",
+                ReturnValues="ALL_OLD"
+            )
+        except table.meta.client.exceptions.ConditionalCheckFailedException as e:
+            raise RuntimeError(f"Missing session: {key}") from e
         item = response.get("Attributes", {})
     else: # fetch and preserve
         response = table.get_item(Key = {
@@ -279,7 +278,7 @@ class RedirectError(Exception):
         return redirect_error(self.redirect, self.error, self.description, self.state)
 
 
-def load_client(client_id):
+def retrieve_registration(client_id):
     """
     Load a registered client; unknown or expired clients get invalid_client so they re-register
     """
@@ -289,12 +288,7 @@ def load_client(client_id):
         client = session_load(client_id)
     except RuntimeError as e:
         raise OAuthError(401, "invalid_client", "unknown or expired client") from e
-    now = int(datetime.now().timestamp())
-    issued_at = int(client["client_id_issued_at"])
-    if (now < issued_at) or ((now - issued_at) > (SESSION_EXPIRATION_HOURS * 60 * 60)):
-        raise OAuthError(401, "invalid_client", "expired client")
     return client
-
 
 
 # =============================================================================
@@ -445,7 +439,7 @@ def verify_signed_state(state):
 
     Checks:
     - HMAC signature is valid (prevents tampering)
-    - Timestamp is within STATE_EXPIRATION_SECONDS (prevents replay)
+    - Timestamp is within AUTHORIZATION_TTL (prevents replay)
 
     Args:
         state: The state string from the OAuth callback
@@ -477,7 +471,7 @@ def verify_signed_state(state):
     # Check timestamp expiration
     timestamp = int(timestamp_str)
     now = int(datetime.now(timezone.utc).timestamp())
-    if now - timestamp > STATE_EXPIRATION_SECONDS:
+    if now - timestamp > AUTHORIZATION_TTL:
         raise OAuthError(400, "invalid_request", "expired state")
 
     # Success
@@ -737,7 +731,7 @@ def handle_register(event):
     }
 
     # store client record
-    session_store(client_id, client_record)
+    session_store(client_id, client_record, CLIENT_REGISTRATION_TTL)
 
     # 201 Created — not 200.  RFC 7591 is explicit about this.
     return json_response(201, client_record, headers={
@@ -762,8 +756,17 @@ def handle_login(event, auth_provider: AuthProvider):
     # validate redirect
     validate_redirect(redirect_uri)
 
+    # check client id
+    if not client_id:
+        raise OAuthError(400, "invalid_request", "missing client_id")
+
+    # get client session
+    try:
+        session = session_load(client_id)
+    except RuntimeError as e:
+        raise OAuthError(401, "invalid_client", "unknown or expired client") from e
+
     # check redirect matches session
-    session = load_client(client_id)
     if redirect_uri not in session["redirect_uris"]:
         raise OAuthError(400, "invalid_request", "invalid redirect_uri")
 
@@ -791,7 +794,7 @@ def handle_login(event, auth_provider: AuthProvider):
         "code_challenge": code_challenge,
         "redirect_uri": redirect_uri,
         "scope": requested_scope
-    })
+    }, AUTHORIZATION_TTL)
 
     # Create HMAC-signed state for CSRF protection
     # the state includes the request id, the redirect_uri securely encoded,
@@ -887,9 +890,8 @@ def handle_callback(event, auth_provider: AuthProvider):
             "auth_code": auth_code,
             "scope": scope,
             "code_challenge": session_challenge["code_challenge"],
-            "redirect_uri": redirect_uri,
-            "expiration": int(datetime.now().timestamp()) + CODE_EXPIRATION_SECONDS
-        })
+            "redirect_uri": redirect_uri
+        }, AUTHORIZATION_TTL)
     except Exception as e:
         raise RedirectError(redirect_uri, "server_error", "error during callback", client_state) from e
 
@@ -912,7 +914,7 @@ def handle_token(event, auth_provider: AuthProvider):
     # get request parameters
     parms = dict(urllib.parse.parse_qsl(body))
     if not parms:
-        parms = event.get('queryStringParameters')
+        parms = event.get('queryStringParameters') or {}
 
     # pull out individual parameters
     grant_type      = parms.get('grant_type')
@@ -921,29 +923,41 @@ def handle_token(event, auth_provider: AuthProvider):
     client_id       = parms.get('client_id')
     code_verifier   = parms.get('code_verifier')
 
-    # get sessions (codes are only ever uuids, so the key cannot reach a challenge or client record)
-    session = load_client(client_id)
-    if not isinstance(client_code, str) or not CLIENT_CODE_PATTERN.fullmatch(client_code):
+    # check the request before anything else, so a malformed request does load client or code
+    if not grant_type:
+        raise OAuthError(400, "invalid_request", "missing grant_type")
+    if grant_type not in ALLOWED_GRANT_TYPES:
+        raise OAuthError(400, "unsupported_grant_type", f"unsupported grant type: {grant_type}")
+    if not isinstance(client_code, str) or not CLIENT_CODE_PATTERN.fullmatch(client_code): # codes are only ever uuids, so the key cannot reach a challenge or client record
         raise OAuthError(400, "invalid_grant", "missing or malformed code")
-    session_code = session_load(f"{client_id}/{client_code}", with_delete=True)
+    if not isinstance(code_verifier, str) or not CODE_VERIFIER_PATTERN.fullmatch(code_verifier):
+        raise OAuthError(400, "invalid_request", "missing or malformed code_verifier")
+    if not client_id:
+        raise OAuthError(400, "invalid_request", "missing client_id")
 
-    # check code expiration
-    now = int(datetime.now().timestamp())
-    expiration = int(session_code["expiration"])
-    if now > expiration:
-        raise RuntimeError(f"Code has expired: {expiration} {now}")
+    # get client session
+    try:
+        session = session_load(client_id)
+    except RuntimeError as e:
+        raise OAuthError(401, "invalid_client", "unknown or expired client") from e
 
-    # check grant type
+    # check grant type allowed by session
     if grant_type not in session["grant_types"]:
-        raise RuntimeError(f"Invalid grant type: {grant_type}")
+        raise OAuthError(400, "unauthorized_client", f"client not registered for grant type: {grant_type}")
+
+    # get code (deleted on load, so it cannot be retried even if the checks below fail)
+    try:
+        session_code = session_load(f"{client_id}/{client_code}", with_delete=True)
+    except RuntimeError as e:
+        raise OAuthError(400, "invalid_grant", "unknown, expired, or already used code") from e
 
     # verify redirect uri
     if session_code["redirect_uri"] != redirect_uri:
-        raise RuntimeError(f"Mismatched redirect uri: {redirect_uri}")
+        raise OAuthError(400, "invalid_grant", "redirect_uri does not match the authorization request")
 
     # verify challenge
     if not verify_code_challenge(code_verifier, session_code["code_challenge"]):
-        raise RuntimeError("Failed to verify code challenge")
+        raise OAuthError(400, "invalid_grant", "code_verifier does not match the code_challenge")
 
     # grant token
     if grant_type == "authorization_code":
@@ -953,7 +967,7 @@ def handle_token(event, auth_provider: AuthProvider):
         username = auth_provider.get_user(f'Bearer {access_token}')
         token, metadata = authorize_user(username, session_code["scope"], ["guest", "affiliate", "member"])
     else:
-        raise RuntimeError(f"unhandled grant type: {grant_type}")
+        raise OAuthError(400, "unsupported_grant_type", f"unsupported grant type: {grant_type}")
 
     # build user interface hints
     info = {
@@ -967,13 +981,15 @@ def handle_token(event, auth_provider: AuthProvider):
         'tokenIssuer': metadata['iss']
     }
 
-    # redirect to frontend with JWT in parameters
+    # return token response (never cached, RFC 6749 5.1)
     return json_response(200, {
         "access_token": token,
         "token_type": "Bearer",
         "expires_in": JWT_EXPIRATION_HOURS * 60 * 60,
         "scope": " ".join(session_code["scope"]),
         "info": info
+    }, headers={
+        "Cache-Control": "no-store"
     })
 
 
@@ -1051,6 +1067,8 @@ def handle_pat_login(event, auth_provider: AuthProvider):
         'status': 'success',
         'token': token,
         'metadata': metadata
+    }, headers={
+        "Cache-Control": "no-store" # never cache token responses (RFC 6749 5.1)
     })
 
 
