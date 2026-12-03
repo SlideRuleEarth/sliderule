@@ -6,8 +6,6 @@ Parameters:
     Type: String
   AuthenticatorHostname:
     Type: String
-  GitHubClientSecretName:
-    Type: String
   HostedZoneId:
     Type: String
   CertificateArn:
@@ -23,13 +21,21 @@ Parameters:
   LambdaZipFile:
     Type: String
 
+  # Constants
+  GitHubClientSecretName:
+    Type: String
+    Default: !Sub '${Domain}/github-oauth-client'
+  EDLClientSecretName:
+    Type: String
+    Default: !Sub '${Domain}/edl-oauth-client'
+
 Resources:
   # HMAC Signing Key for OAuth State (CSRF protection)
   # This is a symmetric key stored in Secrets Manager for HMAC operations
   HMACSigningKeySecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: !Sub '${Domain}/github-oauth-hmac-key'
+      Name: !Sub '${Domain}/oauth-hmac-key'
       Description: HMAC signing key for OAuth state parameter (CSRF protection)
       GenerateSecretString:
         PasswordLength: 64
@@ -80,6 +86,8 @@ Resources:
                 Resource:
                   # Reference existing GitHub client secret (created manually)
                   - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${GitHubClientSecretName}*'
+                  # Reference existing EDL client secret (created manually)
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${EDLClientSecretName}*'
                   # HMAC key for OAuth state signing
                   - !Ref HMACSigningKeySecret
         - PolicyName: !Sub "${AWS::StackName}-KMSSigningAccess"
@@ -142,6 +150,7 @@ Resources:
           DOMAIN: !Ref Domain
           AUTHENTICATOR_HOSTNAME: !Ref AuthenticatorHostname
           GITHUB_CLIENT_SECRET_NAME: !Ref GitHubClientSecretName
+          EDL_CLIENT_SECRET_NAME: !Ref EDLClientSecretName
           HMAC_SIGNING_KEY_ARN: !Ref HMACSigningKeySecret
           JWT_SIGNING_KEY_ARN: !GetAtt JWTSigningKey.Arn
           TRUSTED_REDIRECT_HOSTS: !Ref TrustedRedirectHosts

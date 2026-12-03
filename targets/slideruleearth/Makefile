@@ -168,7 +168,6 @@ TELEMETRY_STREAM = recorder-firehose-telemetry
 
 JWT_ISSUER = https://$(AUTHENTICATOR_HOSTNAME)
 USERS_FILENAME = users.json
-GITHUB_CLIENT_SECRET_NAME ?= $(DOMAIN)/github-oauth-client
 TRUSTED_REDIRECT_HOSTS ?= "$(DOMAIN) localhost 127.0.0.1"
 
 HOSTED_ZONE_ID = $(shell aws route53 list-hosted-zones-by-name \
@@ -532,7 +531,6 @@ authenticator-create: authenticator-build  ## creates the lambda authenticator f
 		--region 		$(AWS_REGION) \
 		--parameters	ParameterKey=Domain,ParameterValue=$(DOMAIN) \
 						ParameterKey=AuthenticatorHostname,ParameterValue=$(AUTHENTICATOR_HOSTNAME) \
-						ParameterKey=GitHubClientSecretName,ParameterValue=$(GITHUB_CLIENT_SECRET_NAME) \
 						ParameterKey=HostedZoneId,ParameterValue=$(HOSTED_ZONE_ID) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=TrustedRedirectHosts,ParameterValue=$(TRUSTED_REDIRECT_HOSTS) \
@@ -565,7 +563,8 @@ authenticator-test: ## run authenticator tests
 	DOMAIN=localhost \
 	AUTHENTICATOR_HOSTNAME=localhost \
 	GITHUB_CLIENT_SECRET_NAME=$(DOMAIN)/github-oauth-client \
-	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/github-oauth-hmac-key \
+	EDL_CLIENT_SECRET_NAME=$(DOMAIN)/edl-oauth-client \
+	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/oauth-hmac-key \
 	TRUSTED_REDIRECT_HOSTS=localhost \
 	SESSION_TABLE=$(AUTHENTICATOR_STACKNAME)-store \
 	GITHUB_AUTHORIZE_URL=http://localhost:9083/login/oauth/authorize \
