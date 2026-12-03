@@ -49,6 +49,10 @@ SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule
 
 MIN_TTL = 15 # minutes, for autoshutdown
 
+# request values written into user data scripts must not contain shell metacharacters
+VERSION_PATTERN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}') # docker image tag
+BRANCH_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_./-]{0,99}') # git branch name
+
 # ###############################
 # Utilities
 # ###############################
@@ -64,6 +68,12 @@ def valid_cluster_name(cluster):
         return False
     else:
         return True
+
+#
+# Public clusters are deployed as <PUBLIC_CLUSTER>-<timestamp>
+#
+def is_public_cluster_name(cluster):
+    return isinstance(cluster, str) and bool(PUBLIC_CLUSTER) and cluster.startswith(f'{PUBLIC_CLUSTER}-')
 
 #
 # Convention for deriving stack name from cluster
@@ -371,6 +381,9 @@ def validate_request(event, info):
     if cluster:
         if cluster == PUBLIC_CLUSTER:
             cluster = public_cluster_name # only set if user service requested
+        elif is_public_cluster_name(cluster) and ('*' not in info["deployableClusters"]): # older tokens carry the public cluster in their audience, but only developers manage it
+            print(f'Access denied to {info["username"]}, {cluster} is a public cluster')
+            return None
         elif (cluster not in info["deployableClusters"]) and ('*' not in info["deployableClusters"]):
             print(f'Access denied to {info["username"]}, {cluster} not in allowed clusters: {info["deployableClusters"]}')
             return None
@@ -387,10 +400,22 @@ def validate_request(event, info):
             print(f'Access denied to {info["username"]}, node capacity: {node_capacity}, spot capacity: {spot_capacity}, max nodes: {info["maxNodes"]}')
             return None
 
-    # check public flag (written into the ilb user data script, so it must be a json boolean)
+    # check values written into the user data scripts
+    allow_anonymous = body.get("allow_anonymous", False)
+    if not isinstance(allow_anonymous, bool):
+        print(f'Access denied to {info["username"]}, invalid allow_anonymous: {allow_anonymous}')
+        return None
     is_public = body.get("is_public", False)
     if not isinstance(is_public, bool):
         print(f'Access denied to {info["username"]}, invalid is_public: {is_public}')
+        return None
+    version = body.get("version", "latest")
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+        print(f'Access denied to {info["username"]}, invalid version: {version}')
+        return None
+    branch = body.get("branch", "main")
+    if not isinstance(branch, str) or not BRANCH_PATTERN.fullmatch(branch) or ('..' in branch):
+        print(f'Access denied to {info["username"]}, invalid branch: {branch}')
         return None
 
     # check ttl
@@ -408,10 +433,10 @@ def validate_request(event, info):
         "node_capacity": node_capacity,
         "spot_capacity": spot_capacity,
         "ttl": ttl,
-        "allow_anonymous": body.get("allow_anonymous", False),
+        "allow_anonymous": allow_anonymous,
         "is_public": is_public,
-        "version": body.get("version", "latest"),
-        'branch': body.get("branch", "main")
+        "version": version,
+        'branch': branch
     }
 
 # ###############################
