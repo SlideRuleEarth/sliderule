@@ -25,13 +25,13 @@ from abc import ABC, abstractmethod
 ############################
 
 # Configuration from environment variables
-DOMAIN = os.environ.get('DOMAIN')
-PUBLIC_CLUSTER = os.environ.get('PUBLIC_CLUSTER')
-AUTHENTICATOR_HOSTNAME = os.environ.get('AUTHENTICATOR_HOSTNAME')
-JWT_SIGNING_KEY_ARN = os.environ.get('JWT_SIGNING_KEY_ARN') # KMS key ARN for JWT signing (RS256 asymmetric)
-HMAC_SIGNING_KEY_ARN = os.environ.get('HMAC_SIGNING_KEY_ARN') # Secrets Manager ARN for HMAC key (OAuth state signing)
-TRUSTED_REDIRECT_HOSTS = set(os.environ.get('TRUSTED_REDIRECT_HOSTS', '').split()) # Validated against the redirect_uri to prevent attackers from redirecting tokens to malicious sites
-SESSION_TABLE = os.environ.get('SESSION_TABLE') # DynamoDB
+DOMAIN = os.environ['DOMAIN']
+PUBLIC_CLUSTER = os.environ['PUBLIC_CLUSTER']
+AUTHENTICATOR_HOSTNAME = os.environ['AUTHENTICATOR_HOSTNAME']
+JWT_SIGNING_KEY_ARN = os.environ['JWT_SIGNING_KEY_ARN'] # KMS key ARN for JWT signing (RS256 asymmetric)
+HMAC_SIGNING_KEY_ARN = os.environ['HMAC_SIGNING_KEY_ARN'] # Secrets Manager ARN for HMAC key (OAuth state signing)
+TRUSTED_REDIRECT_HOSTS = set(os.environ['TRUSTED_REDIRECT_HOSTS'].split()) # Validated against the redirect_uri to prevent attackers from redirecting tokens to malicious sites
+SESSION_TABLE = os.environ['SESSION_TABLE'] # DynamoDB
 PROJECT_BUCKET = os.environ["PROJECT_BUCKET"]
 USERS_FILENAME = os.environ["USERS_FILENAME"]
 
@@ -70,9 +70,10 @@ ALLOWED_RESPONSE_TYPES      = {"code"}
 ALLOWED_AUTH_METHODS        = {"none"}
 ALLOWED_CHALLENGE_METHODS   = {"S256"}
 CODE_CHALLENGE_PATTERN      = re.compile(r'[A-Za-z0-9_-]{43}') # base64url SHA-256 without padding
-CLIENT_CODE_PATTERN         = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4())
+UUID_PATTERN                = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') # str(uuid.uuid4()), used for client ids and codes
 CODE_VERIFIER_PATTERN       = re.compile(r'[A-Za-z0-9._~-]{43,128}') # RFC 7636 4.1
-LOOPBACK_HOSTS              = ('localhost', '127.0.0.1')
+LOOPBACK_IPS                = ('127.0.0.1', '::1') # loopback redirects may use any port (RFC 8252 7.3); urllib reports [::1] as ::1
+LOOPBACK_HOSTS              = ('localhost',) + LOOPBACK_IPS
 
 # HTTP request timeout (seconds) - prevents Lambda from hanging on stalled connections
 HTTP_TIMEOUT_SECONDS = 15 # seconds
@@ -83,6 +84,7 @@ JWT_EXPIRATION_HOURS = 24 # hours
 # Time to live for session state (database entries automatically deleted after this time)
 CLIENT_REGISTRATION_TTL = 12 * 60 * 60 # 12 hours (in seconds)
 AUTHORIZATION_TTL = 5 * 60 # 5 minutes (in seconds)
+PUBLIC_CLUSTER_PROBE_TTL = 5 * 60 # 5 minutes (in seconds)
 
 # Cache for secrets (Lambda container reuse)
 _secrets_cache = {}
@@ -95,6 +97,10 @@ _dynamodb_client = None
 
 # AWS S3 client (initialized lazily for lambda container reuse)
 _s3_client = None
+
+# Public cluster identity
+_public_cluster = None
+_public_cluster_last_probed = None
 
 # =============================================================================
 # AWS Helper Functions
@@ -331,6 +337,36 @@ def list_intersection(list_1, list_2):
     return list_intersect
 
 
+def has_valid_port(parsed):
+    """
+    Returns true if the parsed uri has no port or a port from 0-65535; urllib has no
+    non-raising check, reading .port raises ValueError for anything else (e.g. ":abc", ":99999")
+    """
+    try:
+        parsed.port
+        return True
+    except ValueError:
+        return False
+
+
+def matches_registered_redirect(redirect_uri, registered_uris):
+    """
+    Returns true if redirect_uri exactly matches a registered uri; the one exception
+    is a loopback IP redirect, whose port may differ from the registered one because
+    native clients get an ephemeral port from the OS when they start (RFC 8252 7.3)
+    """
+    if redirect_uri in registered_uris:
+        return True
+    requested = urllib.parse.urlparse(redirect_uri)
+    if requested.hostname not in LOOPBACK_IPS:
+        return False
+    for registered_uri in registered_uris:
+        registered = urllib.parse.urlparse(registered_uri)
+        if (registered.hostname == requested.hostname) and (requested._replace(netloc='') == registered._replace(netloc='')):
+            return True
+    return False
+
+
 def validate_redirect(redirect_uri):
     """
     Checks for valid and accepted redirect
@@ -365,6 +401,10 @@ def validate_redirect(redirect_uri):
     # reject forbidden characters
     if ('@' in parsed.netloc):
         raise OAuthError(400, 'invalid_redirect_uri', f'forbidden characters in authority')
+
+    # reject malformed ports
+    if not has_valid_port(parsed):
+        raise OAuthError(400, 'invalid_redirect_uri', 'invalid port')
 
     # check for allowed redirect
     host_found = False
@@ -509,18 +549,36 @@ def get_public_cluster():
     """
     Returns the name of the public cluster.
     """
-    try:
-        if DOMAIN == "localhost":
-            response = requests.get(f"http://localhost/discovery/whoami")
-        else:
-            response = requests.get(f"https://{PUBLIC_CLUSTER}.{DOMAIN}/discovery/whoami", timeout=HTTP_TIMEOUT_SECONDS)
+    # check cached public cluster
+    global _public_cluster, _public_cluster_last_probed
+    now = int(datetime.now().timestamp())
+    if not _public_cluster_last_probed or (now > (_public_cluster_last_probed + PUBLIC_CLUSTER_PROBE_TTL)):
+        _public_cluster = None # reset expired cache value
 
-        if response.status_code == 200:
-            data = response.json()
-            return data.get('cluster')
-    except Exception as e:
-        print(f"Failed to get public cluster: {e}")
-    return None
+    # probe public cluster
+    if not _public_cluster:
+        try:
+            # make discovery request
+            if DOMAIN == "localhost":
+                response = requests.get(f"http://localhost/discovery/whoami")
+            else:
+                response = requests.get(f"https://{PUBLIC_CLUSTER}.{DOMAIN}/discovery/whoami", timeout=HTTP_TIMEOUT_SECONDS)
+
+            # handle response
+            if response.status_code == 200:
+                # success - update cached entries and return public cluster
+                data = response.json()
+                _public_cluster = data.get('cluster')
+                _public_cluster_last_probed = now
+            else:
+                # error - log error code
+                raise RuntimeError(f"HTTP {response.status_code}")
+
+        except Exception as e:
+            print(f"Failed to get public cluster: {e}")
+
+    # return public cluster
+    return _public_cluster
 
 
 def generate_audience_list(clusters, org_roles, scope):
@@ -746,6 +804,8 @@ def handle_login(event, auth_provider: AuthProvider):
     # check client id
     if not client_id:
         raise OAuthError(400, "invalid_request", "missing client_id")
+    if not isinstance(client_id, str) or not UUID_PATTERN.fullmatch(client_id): # client ids are only ever uuids, so the key cannot reach a challenge or code record
+        raise OAuthError(401, "invalid_client", "malformed client_id")
 
     # get client session
     try:
@@ -754,7 +814,7 @@ def handle_login(event, auth_provider: AuthProvider):
         raise OAuthError(401, "invalid_client", "unknown or expired client") from e
 
     # check redirect matches session
-    if redirect_uri not in session["redirect_uris"]:
+    if not matches_registered_redirect(redirect_uri, session["redirect_uris"]):
         raise OAuthError(400, "invalid_request", "invalid redirect_uri")
 
     # check response type
@@ -915,12 +975,14 @@ def handle_token(event, auth_provider: AuthProvider):
         raise OAuthError(400, "invalid_request", "missing grant_type")
     if grant_type not in ALLOWED_GRANT_TYPES:
         raise OAuthError(400, "unsupported_grant_type", f"unsupported grant type: {grant_type}")
-    if not isinstance(client_code, str) or not CLIENT_CODE_PATTERN.fullmatch(client_code): # codes are only ever uuids, so the key cannot reach a challenge or client record
+    if not isinstance(client_code, str) or not UUID_PATTERN.fullmatch(client_code): # codes are only ever uuids, so the key cannot reach a challenge or client record
         raise OAuthError(400, "invalid_grant", "missing or malformed code")
     if not isinstance(code_verifier, str) or not CODE_VERIFIER_PATTERN.fullmatch(code_verifier):
         raise OAuthError(400, "invalid_request", "missing or malformed code_verifier")
     if not client_id:
         raise OAuthError(400, "invalid_request", "missing client_id")
+    if not isinstance(client_id, str) or not UUID_PATTERN.fullmatch(client_id): # client ids are only ever uuids, so the key cannot reach a challenge or code record
+        raise OAuthError(401, "invalid_client", "malformed client_id")
 
     # get client session
     try:
@@ -995,7 +1057,8 @@ def redirect_to_frontend(redirect_uri, parms=None, cookie=None):
 
     # Return response
     if parms:
-        query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) + list(parms.items())
+        # replace (rather than duplicate) any of these parameters already in the registered uri
+        query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k not in parms] + list(parms.items())
         location = urllib.parse.urlunparse(parsed._replace(query=urllib.parse.urlencode(query)))
         return json_response(302, None, headers={
             'Location': location,

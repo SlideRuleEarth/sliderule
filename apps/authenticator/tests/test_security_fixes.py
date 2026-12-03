@@ -1,5 +1,5 @@
 """
-Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1, H2, M4, M6).
+Mocked regression tests for the 2026-12 authenticator review (C1-C4, H1, H2, M4, M6, and the low findings).
 These need no AWS resources or GitHub stub, so they can run on their own:
     pixi run pytest tests/test_security_fixes.py
 """
@@ -15,8 +15,18 @@ import boto3
 import pytest
 
 # authenticator reads these at import; only fill them in when run standalone
-os.environ.setdefault("PROJECT_BUCKET", "test-bucket")
-os.environ.setdefault("USERS_FILENAME", "test-users.json")
+for name, value in {
+    "DOMAIN":                   "localhost",
+    "PUBLIC_CLUSTER":           "localhost",
+    "AUTHENTICATOR_HOSTNAME":   "localhost",
+    "JWT_SIGNING_KEY_ARN":      "test-jwt-key",
+    "HMAC_SIGNING_KEY_ARN":     "test-hmac-key",
+    "TRUSTED_REDIRECT_HOSTS":   "localhost",
+    "SESSION_TABLE":            "test-table",
+    "PROJECT_BUCKET":           "test-bucket",
+    "USERS_FILENAME":           "test-users.json",
+}.items():
+    os.environ.setdefault(name, value)
 
 import authenticator
 import github_oauth
@@ -120,26 +130,29 @@ def oauth_flow(secretsmanager, session_table, monkeypatch):
 # Helper Functions
 # #######################
 
-def register():
+def register(redirect_uri=CLIENT_REDIRECT_URI):
     rsps = lambda_gateway({
         "rawPath": "/auth/github/register",
-        "body": json.dumps({"redirect_uris": [CLIENT_REDIRECT_URI]})
+        "body": json.dumps({"redirect_uris": [redirect_uri]})
     }, None)
     assert rsps["statusCode"] == 201
     return json.loads(rsps["body"])["client_id"]
 
-def login(client_id, code_verifier):
-    rsps = lambda_gateway({
+def login_request(client_id, code_verifier, redirect_uri=CLIENT_REDIRECT_URI):
+    return lambda_gateway({
         "rawPath": "/auth/github/login",
         "queryStringParameters": {
             "response_type": "code",
             "client_id": client_id,
-            "redirect_uri": CLIENT_REDIRECT_URI,
+            "redirect_uri": redirect_uri,
             "state": "client-state",
             "code_challenge": generate_code_challenge(code_verifier),
             "code_challenge_method": "S256"
         }
     }, None)
+
+def login(client_id, code_verifier, redirect_uri=CLIENT_REDIRECT_URI):
+    rsps = login_request(client_id, code_verifier, redirect_uri)
     assert rsps["statusCode"] == 302
     return dict(parse_qsl(urlparse(rsps["headers"]["Location"]).query))["state"]
 
@@ -412,3 +425,80 @@ def test_signed_state_expires(secretsmanager, monkeypatch):
     monkeypatch.setattr(authenticator, "AUTHORIZATION_TTL", -1)
     with pytest.raises(authenticator.OAuthError, match="expired state"):
         authenticator.verify_signed_state(state)
+
+# L - client ids are only ever uuids, so one cannot name a challenge or code record
+def test_token_rejects_client_id_naming_code(oauth_flow):
+    client_id, code, code_verifier = authorized_code()
+    rsps = token(f"{client_id}/{code}", code, code_verifier)
+    assert rsps["statusCode"] == 401
+    assert json.loads(rsps["body"])["error"] == "invalid_client"
+    assert f"{client_id}/{code}" in oauth_flow # untouched, still redeemable
+    assert token(client_id, code, code_verifier)["statusCode"] == 200
+
+def test_login_rejects_client_id_naming_challenge(oauth_flow):
+    client_id = register()
+    login(client_id, generate_code_verifier())
+    challenge_key = [key for key in oauth_flow if "/challenge/" in key][0]
+    rsps = login_request(challenge_key, generate_code_verifier())
+    assert rsps["statusCode"] == 401
+    assert json.loads(rsps["body"])["error"] == "invalid_client"
+
+# L - loopback IP redirects may use any port (RFC 8252 7.3), but must still be on the allow list
+LOOPBACK_AUTHORITIES = ["127.0.0.1", "[::1]"]
+
+@pytest.fixture
+def loopback_trusted(monkeypatch, trusted_hosts):
+    monkeypatch.setattr(authenticator, "TRUSTED_REDIRECT_HOSTS", TRUSTED_HOSTS | {"127.0.0.1", "::1"})
+
+@pytest.mark.parametrize("host", LOOPBACK_AUTHORITIES)
+def test_loopback_any_port(oauth_flow, loopback_trusted, host):
+    client_id = register(f"http://{host}:8080/cb")
+    code_verifier = generate_code_verifier()
+    rsps = callback(login(client_id, code_verifier, f"http://{host}:53412/cb"), "github-code")
+    assert rsps["code"]
+    assert token(client_id, rsps["code"], code_verifier, {"redirect_uri": f"http://{host}:53412/cb"})["statusCode"] == 200
+
+@pytest.mark.parametrize("host", LOOPBACK_AUTHORITIES)
+def test_loopback_any_port_callback_location(oauth_flow, loopback_trusted, host):
+    client_id = register(f"http://{host}/cb")
+    rsps = lambda_gateway({
+        "rawPath": "/auth/github/callback",
+        "queryStringParameters": {"code": "github-code", "state": login(client_id, generate_code_verifier(), f"http://{host}:53412/cb")}
+    }, None)
+    assert rsps["headers"]["Location"].startswith(f"http://{host}:53412/cb?")
+
+@pytest.mark.parametrize("registered, requested", [
+    ("http://127.0.0.1:8080/cb",    "http://127.0.0.1:53412/other"),    # only the port may differ
+    ("http://127.0.0.1:8080/cb",    "http://127.0.0.1:53412/cb?x=1"),
+    ("http://127.0.0.1:8080/cb",    "https://127.0.0.1:53412/cb"),
+    ("http://[::1]:8080/cb",        "http://[::1]:53412/other"),
+    ("http://127.0.0.1:8080/cb",    "http://[::1]:53412/cb"),           # the address must match too
+    ("http://[::1]:8080/cb",        "http://127.0.0.1:53412/cb"),
+])
+def test_loopback_rejects_other_differences(oauth_flow, loopback_trusted, registered, requested):
+    client_id = register(registered)
+    assert login_request(client_id, generate_code_verifier(), requested)["statusCode"] == 400
+
+def test_localhost_port_must_match(oauth_flow):
+    client_id = register("http://localhost:8080/cb")
+    assert login_request(client_id, generate_code_verifier(), "http://localhost:53412/cb")["statusCode"] == 400
+
+def test_non_loopback_port_must_match(oauth_flow):
+    client_id = register("https://client.slideruleearth.io:8443/cb")
+    assert login_request(client_id, generate_code_verifier(), "https://client.slideruleearth.io:9443/cb")["statusCode"] == 400
+
+@pytest.mark.parametrize("redirect_uri", [
+    "http://127.0.0.1:8080/cb",         # loopback is not exempt from the allow list
+    "http://[::1]:8080/cb",
+    "http://localhost:99999/cb",        # malformed port
+    "http://localhost:abc/cb",
+])
+def test_register_rejects_redirect(trusted_hosts, session_table, redirect_uri):
+    rsps = lambda_gateway({"rawPath": "/auth/github/register", "body": json.dumps({"redirect_uris": [redirect_uri]})}, None)
+    assert rsps["statusCode"] == 400
+    assert json.loads(rsps["body"])["error"] == "invalid_redirect_uri"
+
+# L - parameters added to a redirect replace any already in the registered uri
+def test_redirect_replaces_existing_parameters(trusted_hosts):
+    rsps = authenticator.redirect_to_frontend("https://client.slideruleearth.io/cb?app=1&code=old&state=old", parms={"code": "new", "state": "s"})
+    assert parse_qsl(urlparse(rsps["headers"]["Location"]).query) == [("app", "1"), ("code", "new"), ("state", "s")]
