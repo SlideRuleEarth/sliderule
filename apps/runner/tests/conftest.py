@@ -27,7 +27,6 @@ RUNNER_ENVIRONMENT = {
     "PROJECT_PUBLIC_BUCKET":    "runner-test-public-bucket",
     "SECRETS_TABLE":            "runner-test-secrets",
     "SUPPORT_EMAIL":            "support@localhost",
-    "ALERT_EMAIL":              "alerts@localhost",
     "IMAGE_TAGS":               "sliderule-latest,sliderule-unstable,sliderule-atl24,pysr-latest,pysr-unstable",
 }
 

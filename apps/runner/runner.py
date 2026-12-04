@@ -20,7 +20,6 @@ ENVIRONMENT_VERSION = os.environ['ENVIRONMENT_VERSION']
 PROJECT_PUBLIC_BUCKET = os.environ["PROJECT_PUBLIC_BUCKET"]
 SECRETS_TABLE = os.environ["SECRETS_TABLE"]
 SUPPORT_EMAIL = os.environ['SUPPORT_EMAIL']
-ALERT_EMAIL = os.environ['ALERT_EMAIL']
 IMAGE_TAGS = [tag.strip() for tag in os.environ['IMAGE_TAGS'].split(",")]
 
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
@@ -35,6 +34,7 @@ API_CONCURRENCY = 10
 MAX_ARGS_ARRAY_SIZE = 10000
 SECRET_EXPIRATION_HOURS = 72
 
+# clients
 batch = boto3.client("batch")
 ses = boto3.client('ses')
 s3 = boto3.client("s3")
@@ -42,8 +42,9 @@ sm = boto3.client('secretsmanager')
 logs = boto3.client("logs")
 dynamodb = boto3.resource("dynamodb")
 
+# secrets
 _pubkey_cache = {}
-
+_alert_email = None
 
 # ###############################
 # Utilities
@@ -90,11 +91,15 @@ def exception_response(e):
 # Send Email Message
 #
 def send_email(title, message):
+    global _alert_email
     try:
+        if not _alert_email:
+            secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/secrets")['SecretString']
+            _alert_email = json.loads(secret_string)["alert_email"]
         response = ses.send_email(
             Source = SUPPORT_EMAIL,
             Destination = {
-                "ToAddresses": [ALERT_EMAIL]
+                "ToAddresses": [_alert_email]
             },
             Message = {
                 "Subject": {
@@ -107,7 +112,7 @@ def send_email(title, message):
         if response["ResponseMetadata"]["HTTPStatusCode"] < 200 or response["ResponseMetadata"]["HTTPStatusCode"] >= 300:
             raise RuntimeError(f"Failed to send email: {response}")
     except Exception as e:
-        print(f"Error sending email from {SUPPORT_EMAIL} to {ALERT_EMAIL}: {e}")
+        print(f"Error sending email from {SUPPORT_EMAIL} to {_alert_email}: {e}")
 
 #
 # Verify Signature (on Request)

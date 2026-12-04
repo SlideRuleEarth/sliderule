@@ -189,10 +189,6 @@ SCHEDULE_LAMBDA_ARN = $(shell aws cloudformation describe-stacks \
   --region us-west-2 \
   --query 'Stacks[0].Outputs[?OutputKey==`ScheduleLambdaArn`].OutputValue' \
   --output text)
-ALERT_EMAIL = $(shell aws secretsmanager get-secret-value \
-   --secret-id $(DOMAIN)/secrets \
-   --query SecretString \
-   --output text | jq -r .alert_email)
 JWT_SIGNING_KEY_ARN = $(shell aws cloudformation describe-stacks \
   --stack-name $(AUTHENTICATOR_STACKNAME) \
   --region us-west-2 \
@@ -201,8 +197,6 @@ JWT_SIGNING_KEY_ARN = $(shell aws cloudformation describe-stacks \
 DISTRIBUTION_ID = $(shell aws cloudfront list-distributions \
   --query "DistributionList.Items[?Aliases.Items[0]=='$(DOCUMENTATION_HOSTNAME)'].Id" \
   --output text)
-
-SUPPORT_EMAILS ?= $(ALERT_EMAIL) # currently set to single email address
 
 USERCFG ?= # e.g. -DSKIP_STATIC_ANALYSIS=1
 RUNNER ?= # e.g. valgrind
@@ -612,7 +606,6 @@ provisioner-create: provisioner-build ## creates the lambda provisioner function
 						ParameterKey=AlertStream,ParameterValue=$(ALERT_STREAM) \
 						ParameterKey=TelemetryStream,ParameterValue=$(TELEMETRY_STREAM) \
 						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
-						ParameterKey=AlertEmail,ParameterValue=$(ALERT_EMAIL) \
 						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(PROVISIONER_ZIPFILE)
 	aws cloudformation wait stack-create-complete --stack-name $(PROVISIONER_STACKNAME)
 
@@ -674,7 +667,6 @@ runner-create: runner-build ## creates the lambda runner functions
 						ParameterKey=AlertStream,ParameterValue=$(ALERT_STREAM) \
 						ParameterKey=TelemetryStream,ParameterValue=$(TELEMETRY_STREAM) \
 						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
-						ParameterKey=AlertEmail,ParameterValue=$(ALERT_EMAIL) \
 						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(RUNNER_ZIPFILE)
 	aws cloudformation wait stack-create-complete --stack-name $(RUNNER_STACKNAME)
 

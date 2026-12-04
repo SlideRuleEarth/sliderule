@@ -142,7 +142,6 @@ Resources:
           ALERT_STREAM: !Ref AlertStream
           TELEMETRY_STREAM: !Ref TelemetryStream
           SUPPORT_EMAIL: !Ref SupportEmail
-          ALERT_EMAIL: !Ref AlertEmail
 
   # S3 Access Lambda Function
   S3AccessLambda:

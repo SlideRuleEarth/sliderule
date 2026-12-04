@@ -17,6 +17,7 @@ import scheduler
 # Cached Objects
 # ###############################
 
+# clients
 ec2 = boto3.client("ec2")
 s3 = boto3.client("s3")
 cf = boto3.client("cloudformation")
@@ -25,7 +26,9 @@ ses = boto3.client('ses')
 sm = boto3.client('secretsmanager')
 sts = boto3.client("sts")
 
+# secrets
 _pubkey_cache = {}
+_alert_email = None
 
 # ###############################
 # Globals
@@ -43,7 +46,6 @@ ALERT_STREAM = os.environ.get('ALERT_STREAM')
 TELEMETRY_STREAM = os.environ.get('TELEMETRY_STREAM')
 ENVIRONMENT_VERSION = os.environ.get('ENVIRONMENT_VERSION')
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL')
-ALERT_EMAIL = os.environ.get('ALERT_EMAIL')
 FEDERATED_S3_ACCESS_ARN = os.environ.get('FEDERATED_S3_ACCESS_ARN')
 
 SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule','monitor']
@@ -283,10 +285,14 @@ def exception_reponse(e):
 # Send Email Message
 #
 def send_email(title, message):
+    global _alert_email
+    if not _alert_email:
+        secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/secrets")['SecretString']
+        _alert_email = json.loads(secret_string)["alert_email"]
     response = ses.send_email(
         Source = SUPPORT_EMAIL,
         Destination = {
-            "ToAddresses": [ALERT_EMAIL]
+            "ToAddresses": [_alert_email]
         },
         Message = {
             "Subject": {
@@ -299,7 +305,7 @@ def send_email(title, message):
     if response["ResponseMetadata"]["HTTPStatusCode"] >= 200 and response["ResponseMetadata"]["HTTPStatusCode"] < 300:
         return True
     else:
-        print(f"Error sending email from {SUPPORT_EMAIL} to {ALERT_EMAIL}: {response}")
+        print(f"Error sending email from {SUPPORT_EMAIL} to {_alert_email}: {response}")
         return False
 
 #

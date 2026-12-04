@@ -612,7 +612,6 @@ Resources:
           SECRETS_TABLE: !Ref SecretsStore
           PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
           SUPPORT_EMAIL: !Ref SupportEmail
-          ALERT_EMAIL: !Ref AlertEmail
           IMAGE_TAGS: !Join
             - ","
             - - !Join [",", !Ref SlideRuleRunnerImages]

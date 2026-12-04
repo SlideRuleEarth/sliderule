@@ -28,7 +28,6 @@ PROVISIONER_ENVIRONMENT = {
     "PROJECT_FOLDER":           "config",
     "PROJECT_PUBLIC_BUCKET":    "provisioner-test-public-bucket",
     "SUPPORT_EMAIL":            "support@localhost",
-    "ALERT_EMAIL":              "alerts@localhost",
     "ALERT_STREAM":             "provisioner-test-alerts",
     "TELEMETRY_STREAM":         "provisioner-test-telemetry",
     "CONTAINER_REGISTRY":       "123456789012.dkr.ecr.us-east-1.amazonaws.com",
