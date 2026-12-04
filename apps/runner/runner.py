@@ -438,7 +438,7 @@ def report_queue_handler(body, username, org_roles):
     for job in job_list:
         state["report"][job["status"]] += 1
         if verbose:
-            state["jobs"].append({"job_id": job["jobId"], "name": job["jobName"], "index": job["arrayProperties"]["index"], "status": job["status"]})
+            state["jobs"].append({"job_id": job["jobId"], "name": job["jobName"], "index": job.get("arrayProperties",{}).get("index"), "status": job["status"]})
 
     # success
     return json_response(200, state)
@@ -480,6 +480,8 @@ def logs_handler(body, username, org_roles):
 
     # get request parameters
     job_id = body.get("job_id") # string providing the (child) job id
+    if not job_id:
+        raise ValidationError(f"Must supply a job id")
 
     # get job
     jobs = describe_jobs([job_id], username, org_roles)

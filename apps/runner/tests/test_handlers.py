@@ -240,7 +240,6 @@ def test_report_queue_not_owned(send):
 def test_report_queue_rejected(send, body):
     assert send("/report/queue", body)["statusCode"] == 400
 
-@pytest.mark.xfail(strict=True, reason="BUG: a verbose queue report of a single (non-array) job reads job['arrayProperties']['index'], which single jobs do not have, so it fails with a 500")
 def test_report_queue_verbose_single_job(send):
     job_id = submit(send)["job_id"]
     wait_for(job_id)
@@ -305,7 +304,6 @@ def test_logs_stream_gone(send):
     job = wait_for(submit(send)["job_id"]) # its log stream was never written, as if expired
     assert send("/logs", {"job_id": job["jobId"]})["statusCode"] == 400
 
-@pytest.mark.xfail(strict=True, reason="BUG: a logs request without a job_id passes None to Batch and fails with a 500 instead of a 400")
 def test_logs_without_job_id(send):
     assert send("/logs", {})["statusCode"] == 400
 
