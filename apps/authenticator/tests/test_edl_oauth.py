@@ -118,7 +118,7 @@ def test_exchange_edl_unavailable(monkeypatch):
 @pytest.mark.parametrize("authorization", ["Bearer edl-access-token", "token edl-access-token"])
 def test_get_user(monkeypatch, authorization):
     post = edl_response(monkeypatch, 200, {"uid": "edl_user"})
-    assert EDLAuthProvider.get_user(authorization) == "edl_user"
+    assert EDLAuthProvider.get_user(authorization) == "edl:edl_user" # prefixed, so EDL and GitHub accounts can never share a name
     args, kwargs = post.call_args
     assert args[0] == "https://urs.earthdata.nasa.gov/oauth/tokens/user"
     assert kwargs["data"] == {"token": "edl-access-token", "client_id": "edl-client-id"}

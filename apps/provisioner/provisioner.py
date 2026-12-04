@@ -26,7 +26,6 @@ sm = boto3.client('secretsmanager')
 sts = boto3.client("sts")
 
 _pubkey_cache = {}
-_salt_cache = None
 
 # ###############################
 # Globals
@@ -54,6 +53,7 @@ MIN_TTL = 15 # minutes, for autoshutdown
 # request values written into user data scripts must not contain shell metacharacters
 VERSION_PATTERN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}') # docker image tag
 BRANCH_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_./-]{0,99}') # git branch name
+USERNAME_PATTERN = re.compile(r'(github|edl):[A-Za-z0-9._-]{1,64}') # login provider and account name; the user service name in node.sh
 
 # ###############################
 # Utilities
@@ -92,11 +92,10 @@ def build_cluster_stack_name(cluster):
 # Generate Hash
 #
 def generate_hash(username: str, length=12):
-    global _salt_cache
-    if not _salt_cache:
-        secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/secrets")['SecretString']
-        _salt_cache = json.loads(secret_string)["username_salt"]
-    return hashlib.blake2b(username.encode("utf-8"), digest_size=length, key=_salt_cache).digest()
+    """
+    Returns a hex string (2 x length characters) that is valid in stack, rule, and session names
+    """
+    return hashlib.blake2b(username.encode("utf-8"), digest_size=length).hexdigest()
 
 #
 # Convention for deriving user asg stack name from cluster stack name
@@ -386,6 +385,11 @@ def validate_request(event, info):
         body = {}
     print(f'Received request: {path} {body}') # diagnostic
 
+    # check username (written into the user data scripts as the user service name)
+    if not isinstance(info["username"], str) or not USERNAME_PATTERN.fullmatch(info["username"]):
+        print(f'Access denied to {info["username"]}, invalid username')
+        return None
+
     # check signature (for developers only)
     if ("developer" in info["orgRoles"]) or ('*' in info["deployableClusters"]):
         if not verify_signature(path, body_raw, info["username"], event):
@@ -394,7 +398,7 @@ def validate_request(event, info):
     # get public cluster (only for user services)
     public_cluster_name = None
     path_components = path.split("/")
-    if (len(path_components) >= 3) and (path_components[-1] == info["username"]):
+    if (len(path_components) >= 3) and (path_components[-1] == "user"):
         public_ip = socket.gethostbyname(f"{PUBLIC_CLUSTER}.{DOMAIN}")
         public_cluster_ilb_name = get_instance_by_ip(f"{PUBLIC_CLUSTER}-*-ilb", public_ip)
         if public_cluster_ilb_name:
@@ -581,9 +585,9 @@ def extend_handler(rqst, kind):
     # get rule name
     cluster_stack_name = build_cluster_stack_name(rqst["cluster"])
     if kind == 'cluster':
-        rule_name = f'{cluster_stack_name}-shutdown'
+        rule_name = scheduler.build_rule_name(cluster_stack_name)
     elif kind == 'user':
-        rule_name = f'{build_user_asg_stack_name(cluster_stack_name, rqst["username"])}-shutdown'
+        rule_name = scheduler.build_rule_name(build_user_asg_stack_name(cluster_stack_name, rqst["username"]))
 
     # calculate new shutdown time
     new_shutdown_time = datetime.now(timezone.utc) + timedelta(minutes=rqst["ttl"])
@@ -624,7 +628,7 @@ def lambda_destroy(event, context):
             info = state[stack_name]
 
             # delete eventbridge target and rule
-            rule_name = f'{stack_name}-shutdown'
+            rule_name = scheduler.build_rule_name(stack_name)
             print(f'Delete initiated for {rule_name}')
             try:
                 ev.remove_targets(Rule=rule_name, Ids=["1"])

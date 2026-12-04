@@ -3,9 +3,8 @@ post:
   summary: Deploy a user auto-scaling group
   description: >
     Creates a user-specific auto-scaling group attached to an existing cluster.
-    The username in the path must match the authenticated user.
+    The user is the one the authorization token was issued to (its sub claim).
   parameters:
-    - $ref: '../components/parameters/Username.yml'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleTimestamp'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleSignature'
   requestBody:

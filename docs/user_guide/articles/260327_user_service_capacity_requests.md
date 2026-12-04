@@ -6,7 +6,7 @@ With release v5.3.0, SlideRule supports provisioning internal sub-clusters on th
 
 ### Overview
 
-Authorized users of SlideRule Earth now have the ability to request dedicated nodes on the public cluster for their private authenticated use.  To access this capability, a user makes a user service capacity request to the SlideRule Provisioner which responds by spining up a dedicated auto-scaling group within the subnet of the public cluster using the `node_capacity` and `ttl` parameters provided by the user.  The user then accesses this private auto-scaling group by supplying their account username in the `x-sliderule-service` header of subsequent processing requests to the public cluster.
+Authorized users of SlideRule Earth now have the ability to request dedicated nodes on the public cluster for their private authenticated use.  To access this capability, a user makes a user service capacity request to the SlideRule Provisioner which responds by spining up a dedicated auto-scaling group within the subnet of the public cluster using the `node_capacity` and `ttl` parameters provided by the user.  The user then accesses this private auto-scaling group by supplying their account name in the `x-sliderule-service` header of subsequent processing requests to the public cluster.  The account name is the subject (`sub`) claim of the user's authorization token, which includes the login provider: for example, `github:octocat` or `edl:jdoe`.
 
 ### Constraints
 
@@ -18,17 +18,17 @@ Authorized users of SlideRule Earth now have the ability to request dedicated no
 
 ### Provisioner APIs
 
-The following APIs are exposed by the _SlideRule Provisioner_ for managing user service capacity requests.  In all cases, the `{username}` provided must match the subject claim of the authorization token.  When the `cluster` parameter of the request is "sliderule" then the _Provisioner_ will automatically identify the request with the public cluster.
+The following APIs are exposed by the _SlideRule Provisioner_ for managing user service capacity requests.  In all cases, the request applies to the user the authorization token was issued to.  When the `cluster` parameter of the request is "sliderule" then the _Provisioner_ will automatically identify the request with the public cluster.
 
-* `/deploy/{username}` - provision a user auto-scaling group within the provided `cluster` using the provided `node_capacity` and `ttl`
+* `/deploy/user` - provision a user auto-scaling group within the provided `cluster` using the provided `node_capacity` and `ttl`
 
-* `/extend/{username}` - extend the lifetime of the user auto-scaling group within the provided `cluster` using the provided `ttl`
+* `/extend/user` - extend the lifetime of the user auto-scaling group within the provided `cluster` using the provided `ttl`
 
-* `/destroy/{username}` - tear down the user auto-scaling group within the provided `cluster`
+* `/destroy/user` - tear down the user auto-scaling group within the provided `cluster`
 
-* `/status/{username}` - respond with the status of the user auto-scaling group within the provided `cluster`
+* `/status/user` - respond with the status of the user auto-scaling group within the provided `cluster`
 
-* `/events/{username}` - response with the cloud formation events associated with the user auto-scaling group within the provided `cluster`
+* `/events/user` - response with the cloud formation events associated with the user auto-scaling group within the provided `cluster`
 
 ### Python Example
 

@@ -756,3 +756,10 @@ def test_discovery_documents():
 ])
 def test_contains_scope(scope, expected):
     assert authenticator.contains_scope(scope, authenticator.ALLOWED_SCOPES["member"]) == expected
+
+# usernames carry their login provider, so a GitHub and an EDL account can never share a name
+def test_github_username_prefixed(monkeypatch):
+    rsps = mock.MagicMock(status_code=200)
+    rsps.json.return_value = {"login": "octocat"}
+    monkeypatch.setattr(github_oauth.requests, "get", mock.MagicMock(return_value=rsps))
+    assert github_oauth.GitHubAuthProvider.get_user("Bearer gho_x") == "github:octocat"

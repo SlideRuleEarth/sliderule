@@ -9,6 +9,7 @@ def test_not_member():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": "[]"
                     }
                 }
@@ -28,6 +29,7 @@ def test_invalid_cluster():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[gsfc]'
                     }
@@ -48,6 +50,7 @@ def test_invalid_node_capacity():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[gsfc other]',
                     }
@@ -68,6 +71,7 @@ def test_invalid_spot_capacity():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[gsfc other]',
                         "max_nodes": "20"
@@ -86,6 +90,7 @@ def test_request_without_capacity():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[gsfc]'
                     }
@@ -106,6 +111,7 @@ def test_invalid_ttl():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[gsfc other]',
                     }
@@ -126,6 +132,7 @@ def test_admin_request():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "aud": '[*]'
                     }
@@ -146,6 +153,7 @@ def test_invalid_path():
             "authorizer": {
                 "jwt": {
                     "claims": {
+                        "sub": "github:testuser",
                         "org_roles": '[member]',
                         "max_nodes": 10,
                         "max_ttl": 600

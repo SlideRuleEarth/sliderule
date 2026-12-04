@@ -575,7 +575,7 @@ class Session:
         def extend (self, *, ttl):
             return self.session.gateway_request("extend" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "ttl": ttl})
         def destroy (self):
-            return self.session.gateway_request("destroy", subdomain="provisioner", data={"cluster": self.session.cluster})
+            return self.session.gateway_request("destroy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster})
         def status (self):
             return self.session.gateway_request("status" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster})
         def events (self):

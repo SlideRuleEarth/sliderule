@@ -4,7 +4,6 @@ post:
   description: >
     Returns CloudFormation stack events for a user ASG deployment.
   parameters:
-    - $ref: '../components/parameters/Username.yml'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleTimestamp'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleSignature'
   requestBody:

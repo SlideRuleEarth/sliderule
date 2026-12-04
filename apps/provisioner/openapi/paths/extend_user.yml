@@ -4,7 +4,6 @@ post:
   description: >
     Extends the auto-shutdown time of a user auto-scaling group.
   parameters:
-    - $ref: '../components/parameters/Username.yml'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleTimestamp'
     - $ref: '../components/parameters/SignatureHeaders.yml#/XSlideruleSignature'
   requestBody:

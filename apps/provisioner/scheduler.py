@@ -1,4 +1,5 @@
 import json
+import hashlib
 import urllib3
 import boto3
 from datetime import datetime, timedelta, timezone
@@ -19,8 +20,16 @@ _http = urllib3.PoolManager()
 #
 # Convention for deriving rule name from stack name
 #
+MAX_RULE_NAME_LENGTH = 64 # EventBridge limit
+
 def build_rule_name(stack_name):
-    return f'{stack_name}-shutdown'
+    rule_name = f'{stack_name}-shutdown'
+    if len(rule_name) > MAX_RULE_NAME_LENGTH:
+        # too long (e.g. a user asg stack of a long cluster name): keep a readable prefix and add a hash of the whole stack name
+        digest = hashlib.blake2b(stack_name.encode("utf-8"), digest_size=8).hexdigest()
+        prefix = stack_name[:MAX_RULE_NAME_LENGTH - len(f'--{digest}-shutdown') + 1]
+        rule_name = f'{prefix}-{digest}-shutdown'
+    return rule_name
 
 #
 # Cloud Formation Response
