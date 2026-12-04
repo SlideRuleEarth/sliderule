@@ -136,7 +136,7 @@ def lambda_schedule(event, context):
             rule_name = build_rule_name(stack_name)
 
             # calculate schedule time
-            shutdown_time = datetime.utcnow() + timedelta(minutes=delete_after_minutes)
+            shutdown_time = datetime.now(timezone.utc) + timedelta(minutes=delete_after_minutes)
             cron_expression = f'cron({shutdown_time.minute} {shutdown_time.hour} {shutdown_time.day} {shutdown_time.month} ? {shutdown_time.year})'
 
             # create eventbridge rule

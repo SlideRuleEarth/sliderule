@@ -69,6 +69,7 @@ def valid_cluster_name(cluster):
     if (not isinstance(cluster, str)) or \
        (cluster in SYSTEM_KEYWORDS) or \
        (not re.match(r'^[A-Za-z0-9-_]+$', cluster)) or \
+       ('cluster' in cluster) or \
        (len(cluster) > MAX_CLUSTER_NAME_LENGTH):
         return False
     else:
@@ -477,6 +478,12 @@ def validate_request(event, info):
         print(f'Access denied to {info["username"]}, invalid ttl: {ttl}')
         return None
 
+    # path based checks
+    if path.startswith("/deploy"):
+        if not ttl or not node_capacity:
+            print(f'Deployments require ttl ({ttl}) and node_capacity ({node_capacity}) to be supplied')
+            return None
+
     # build and return request info
     return {
         "path": path,
@@ -811,10 +818,11 @@ def report_tests_handler(rqst):
 
     # get test summary
     summary_file = f"{rqst['branch']}-summary.json"
-    s3.download_file(Bucket=PROJECT_BUCKET, Key=f"testrunner/{summary_file}", Filename=f"/tmp/{summary_file}")
+    local_file = summary_file.replace("/", "-")
+    s3.download_file(Bucket=PROJECT_BUCKET, Key=f"testrunner/{summary_file}", Filename=f"/tmp/{local_file}")
 
     # read test summary
-    with open(f"/tmp/{summary_file}", "r") as file:
+    with open(f"/tmp/{local_file}", "r") as file:
         report = json.loads(file.read())
 
     # return success

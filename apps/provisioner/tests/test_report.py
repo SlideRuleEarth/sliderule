@@ -21,12 +21,12 @@ def stack(name, parameters, status="CREATE_COMPLETE"):
     }
 
 STACKS = [
-    stack("mycluster-cluster", {"Cluster": "mycluster", "Version": "latest"}),                              # the cluster itself, no Username
-    stack("mycluster-cluster-alice", {"Cluster": "mycluster", "Username": "alice"}),
-    stack("mycluster-cluster-dash-name", {"Cluster": "mycluster", "Username": "dash-name"}),                # username with a dash
-    stack("mycluster-cluster-u0123456789abcdef", {"Cluster": "mycluster", "Username": "edl:carol"}),       # name not derived from the username
-    stack("mycluster-cluster-gone", {"Cluster": "mycluster", "Username": "gone"}, "DELETE_IN_PROGRESS"),
-    stack("othercluster-cluster-dave", {"Cluster": "othercluster", "Username": "dave"}),
+    stack("myorg-cluster", {"Cluster": "myorg", "Version": "latest"}),                              # the cluster itself, no Username
+    stack("myorg-cluster-alice", {"Cluster": "myorg", "Username": "alice"}),
+    stack("myorg-cluster-dash-name", {"Cluster": "myorg", "Username": "dash-name"}),                # username with a dash
+    stack("myorg-cluster-u0123456789abcdef", {"Cluster": "myorg", "Username": "edl:carol"}),       # name not derived from the username
+    stack("myorg-cluster-gone", {"Cluster": "myorg", "Username": "gone"}, "DELETE_IN_PROGRESS"),
+    stack("otherorg-cluster-dave", {"Cluster": "otherorg", "Username": "dave"}),
 ]
 
 # #######################
@@ -35,7 +35,7 @@ STACKS = [
 
 @pytest.fixture
 def aws(monkeypatch):
-    monkeypatch.setattr(provisioner, "get_instances_by_name", lambda name: [{"Tags": [{"Key": "Name", "Value": "mycluster-ilb"}]}])
+    monkeypatch.setattr(provisioner, "get_instances_by_name", lambda name: [{"Tags": [{"Key": "Name", "Value": "myorg-ilb"}]}])
     paginator = mock.MagicMock()
     paginator.paginate.return_value = [{"Stacks": STACKS[:3]}, {"Stacks": STACKS[3:]}] # two pages
     monkeypatch.setattr(provisioner, "cf", mock.MagicMock(get_paginator=mock.MagicMock(return_value=paginator)))
@@ -49,10 +49,10 @@ def aws(monkeypatch):
 
 def test_report_lists_users_from_stack_parameter(aws):
     report = json.loads(provisioner.report_clusters_handler(None)["body"])
-    assert sorted(report["mycluster"]["users"]) == ["alice", "dash-name", "edl:carol"]
+    assert sorted(report["myorg"]["users"]) == ["alice", "dash-name", "edl:carol"]
     user_requests = [call.args[0] for call in aws.call_args_list if call.args[1] == 'user']
     assert sorted(r["username"] for r in user_requests) == ["alice", "dash-name", "edl:carol"]
-    assert all(r["cluster"] == "mycluster" for r in user_requests)
+    assert all(r["cluster"] == "myorg" for r in user_requests)
 
 def test_get_stack_parameter():
     assert provisioner.get_stack_parameter(STACKS[1], "Username") == "alice"
@@ -60,6 +60,6 @@ def test_get_stack_parameter():
     assert provisioner.get_stack_parameter({"StackName": "no-parameters"}, "Username") is None
 
 def test_get_cluster_stack_names_unchanged(aws):
-    assert provisioner.get_cluster_stack_names("mycluster-cluster") == [
-        "mycluster-cluster", "mycluster-cluster-alice", "mycluster-cluster-dash-name", "mycluster-cluster-u0123456789abcdef"
+    assert provisioner.get_cluster_stack_names("myorg-cluster") == [
+        "myorg-cluster", "myorg-cluster-alice", "myorg-cluster-dash-name", "myorg-cluster-u0123456789abcdef"
     ]

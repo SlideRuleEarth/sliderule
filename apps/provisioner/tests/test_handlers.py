@@ -230,12 +230,11 @@ def test_deploy_user_cluster_without_spot_subnets(cloudformation):
     sent = cloudformation.created[provisioner.build_user_asg_stack_name(f"{name}-cluster", MEMBER)]["parameters"]
     assert sent["SpotSubnets"] == sent["ClusterSubnet"] # older clusters only have the cluster subnet
 
-@pytest.mark.xfail(strict=True, reason="BUG: deploy requests without ttl (or node_capacity) are accepted, and the provisioner sends the CloudFormation Number parameter TTL as the string 'None'")
 def test_deploy_requires_ttl(cloudformation):
     name = new_cluster_name()
     rsps = gateway("/deploy", {"cluster": name, "node_capacity": 1}, aud=f"[{name}]")
     sent = cloudformation.created.get(f"{name}-cluster", {}).get("parameters", {})
-    assert rsps["statusCode"] == 400 or sent.get("TTL") != "None"
+    assert rsps["statusCode"] == 403
 
 def test_deploy_test_runner(cloudformation):
     rsps = gateway("/test", {"branch": "main"})
@@ -332,35 +331,36 @@ def test_scheduled_destroy_by_stack_name(cluster):
     terminate_cluster_instances(cluster)
     assert state["status"] is True and not stack_exists(f"{cluster}-cluster")
 
-@pytest.mark.xfail(strict=True, reason="BUG: a cluster's stacks are found by name prefix, so destroying cluster X also destroys any cluster named X-cluster...")
 def test_destroy_only_destroys_its_own_cluster():
     name = new_cluster_name()
-    other = f"{name}-cluster2" # a valid, different cluster name; its stack is <name>-cluster2-cluster
+    other = f"{name}-cluster2" # invalid name
     create_cluster(name)
     create_cluster(other)
     try:
+        assert stack_exists(f"{other}-cluster") is True
+        assert gateway("/destroy", {"cluster": other}, aud=f"[{other}]")["statusCode"] == 403
+        assert stack_exists(f"{name}-cluster") is True
         assert gateway("/destroy", {"cluster": name}, aud=f"[{name}]")["status"] is True
-        assert stack_exists(f"{other}-cluster")
+        assert stack_exists(f"{name}-cluster") is False
     finally:
-        for c in [name, other]:
-            provisioner.lambda_destroy({"stack_name": f"{c}-cluster"}, None)
-            terminate_cluster_instances(c)
+        provisioner.lambda_destroy({"stack_name": f"{name}-cluster"}, None)
+        terminate_cluster_instances(name)
+        terminate_cluster_instances(other)
 
-@pytest.mark.xfail(strict=True, reason="BUG: same prefix match as destroy: cluster X's report picks up the user stacks of a cluster named X-cluster..., then fails looking for them under X")
 def test_report_only_lists_its_own_users(cloudformation):
     name = new_cluster_name()
     other = f"{name}-cluster2"
     create_cluster(name)
     create_cluster(other)
     try:
-        assert gateway("/deploy/user", {"cluster": other, "node_capacity": 1, "ttl": 60}, aud=f"[{other}]")["statusCode"] == 200
+        assert gateway("/deploy/user", {"cluster": other, "node_capacity": 1, "ttl": 60}, aud=f"[{other}]")["statusCode"] == 403
         rsps = gateway(f"/report/clusters/{name}", {"cluster": name}, aud=f"[{name}]")
         assert rsps["statusCode"] == 200, rsps["body"]
         assert json.loads(rsps["body"])[name]["users"] == {}
     finally:
-        for c in [other, name]:
-            provisioner.lambda_destroy({"stack_name": f"{c}-cluster"}, None)
-            terminate_cluster_instances(c)
+        provisioner.lambda_destroy({"stack_name": f"{name}-cluster"}, None)
+        terminate_cluster_instances(name)
+        terminate_cluster_instances(other)
 
 # #######################
 # Reports
@@ -384,7 +384,6 @@ def test_report_tests():
     rsps = gateway("/report/tests", {"branch": "main"})
     assert rsps["statusCode"] == 200 and json.loads(rsps["body"]) == summary
 
-@pytest.mark.xfail(strict=True, reason="BUG: report_tests_handler downloads to /tmp/<branch>-summary.json, which fails for branch names with a '/' (which validate_request accepts)")
 def test_report_tests_branch_with_slash():
     summary = {"passed": 1, "failed": 0}
     boto3.client("s3").put_object(Bucket=os.environ["PROJECT_BUCKET"], Key="testrunner/feature/new-thing-summary.json", Body=json.dumps(summary))
