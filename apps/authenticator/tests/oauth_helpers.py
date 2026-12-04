@@ -1,18 +1,16 @@
-from fastapi import FastAPI, Request
-import hashlib
-import os
+"""
+Helpers for the authenticator tests: request builders, PKCE helpers, and a fake GitHub
+(answers the GitHub endpoints the authenticator calls, so no stub server is needed)
+"""
+
 import base64
+import hashlib
 import json
+import os
 import urllib.parse
 
 # #######################
-# Globals
-# #######################
-
-app = FastAPI()
-
-# #######################
-# Helper Functions
+# Request Helpers
 # #######################
 
 def generate_code_verifier() -> str:
@@ -67,56 +65,38 @@ def check_dictionary(superset, subset):
     return status
 
 # #######################
-# Test Endpoints
+# Fake GitHub
 # #######################
 
-@app.post("/login/oauth/access_token")
-async def handle_access_token(request: Request):
-    form = await request.form()
-    data = dict(form)
-    return {
-        "received": data,
-        "access_token": "stubbed-token"
-    }
+class FakeResponse:
+    """
+    The parts of a requests.Response the authenticator uses
+    """
+    def __init__(self, status_code, body):
+        self.status_code = status_code
+        self.body = body
+        self.text = json.dumps(body)
+    def json(self):
+        return self.body
 
-@app.get("/api/user")
-async def handle_api_user(request: Request):
-    form = await request.form()
-    data = dict(form)
-    try:
-        tmp_username_file = "/tmp/authenticator-pytest-username.txt"
-        with open(tmp_username_file, "r") as file:
-            username = file.read()
-        if os.path.exists(tmp_username_file):
-            os.remove(tmp_username_file)
-    except:
-        username = "my-user-name"
-    return {
-        "received": data,
-        "login": username
-    }
+class FakeGitHub:
+    """
+    Stands in for requests.post and requests.get, answering by url the way GitHub would;
+    set login to choose which GitHub account logs in
+    """
+    def __init__(self, github_oauth):
+        self.github_oauth = github_oauth # module, read at call time so tests can change its urls
+        self.login = "my-user-name"
+        self.requests = [] # (method, url, data) of every call, for tests to inspect
 
-@app.get("/api/orgs/myorg/memberships/{username}")
-async def handle_api_memberships(username: str, request: Request):
-    form = await request.form()
-    data = dict(form)
-    return {
-        "received": data,
-        "state": "active",
-        "role": "admin"
-    }
+    def post(self, url, headers=None, data=None, timeout=None, **kwargs):
+        self.requests.append(("POST", url, data))
+        if url == self.github_oauth.GITHUB_TOKEN_URL:
+            return FakeResponse(200, {"received": data, "access_token": "stubbed-token"})
+        raise AssertionError(f"unexpected POST to {url}")
 
-@app.get("/api/user/teams")
-async def handle_api_teams(page: int = 1, per_page: int = 30):
-    print("TEAMS", page, per_page)
-    if page <= 1:
-        return [{
-            "page": page,
-            "per_page": per_page,
-            "organization": {
-                'login': 'myorg',
-                'slug': 'myteam'
-            }
-        }]
-    else:
-        return {}
+    def get(self, url, headers=None, timeout=None, **kwargs):
+        self.requests.append(("GET", url, None))
+        if url == f"{self.github_oauth.GITHUB_API_URL}/user":
+            return FakeResponse(200, {"login": self.login})
+        raise AssertionError(f"unexpected GET of {url}")

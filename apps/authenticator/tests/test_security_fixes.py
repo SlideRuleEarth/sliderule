@@ -31,7 +31,7 @@ for name, value in {
 import authenticator
 import github_oauth
 from main import lambda_gateway
-from github_stub import generate_code_verifier, generate_code_challenge
+from oauth_helpers import generate_code_verifier, generate_code_challenge
 
 # #######################
 # Globals

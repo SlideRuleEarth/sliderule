@@ -1,9 +1,13 @@
 from main import lambda_gateway
 from authenticator import create_signed_state
-from github_stub import *
+from oauth_helpers import *
 from urllib.parse import urlparse, parse_qsl
 import json
+import base64
 import uuid
+import pytest
+
+pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
 
 # #######################
 # Globals

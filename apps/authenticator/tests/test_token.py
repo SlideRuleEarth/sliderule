@@ -1,7 +1,10 @@
 from main import lambda_gateway
-from github_stub import *
+from oauth_helpers import *
 from urllib.parse import urlparse, parse_qsl
 import json
+import pytest
+
+pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
 
 # #######################
 # Globals
@@ -73,7 +76,7 @@ def test_nominal():
     rqst = build_form_request('/auth/github/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
-    assert rsps['statusCode'] == 200, "make sure to run stub server"
+    assert rsps['statusCode'] == 200
     assert "access_token" in token_parms
     assert len(token_parms["access_token"]) > 0
     assert "token_type" in token_parms

@@ -570,10 +570,6 @@ authenticator-test: ## run authenticator tests
 	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/oauth-hmac-key \
 	TRUSTED_REDIRECT_HOSTS=localhost \
 	SESSION_TABLE=$(AUTHENTICATOR_STACKNAME)-store \
-	GITHUB_AUTHORIZE_URL=http://localhost:9083/login/oauth/authorize \
-	GITHUB_TOKEN_URL=http://localhost:9083/login/oauth/access_token \
-	GITHUB_DEVICE_CODE_URL=http://localhost:9083/login/device/code \
-	GITHUB_API_URL=http://localhost:9083/api \
 	JWT_SIGNING_KEY_ARN=$(JWT_SIGNING_KEY_ARN) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	USERS_FILENAME=$(PROJECT_FOLDER)/$(USERS_FILENAME) \

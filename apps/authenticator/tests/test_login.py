@@ -1,7 +1,11 @@
 from main import lambda_gateway
-from github_stub import *
+import github_oauth
+from oauth_helpers import *
 from datetime import datetime
 import json
+import pytest
+
+pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
 
 # #######################
 # Globals
@@ -49,7 +53,7 @@ def test_nominal():
         'Content-Type': 'application/json',
         'Cache-Control': 'no-cache, no-store, must-revalidate'
     })
-    assert 'http://localhost:9083/login/oauth/authorize?client_id=' in rsps['headers']['Location']
+    assert rsps['headers']['Location'].startswith(f'{github_oauth.GITHUB_AUTHORIZE_URL}?client_id=')
 
 #
 # Test Invalid Session
