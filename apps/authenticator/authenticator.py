@@ -707,7 +707,7 @@ def authorize_user(username, scope, allowed_org_roles):
 
 
 # =============================================================================
-# GitHub Oauth 2.1 Login Flow
+# Oauth 2.1 Login Flow
 # =============================================================================
 
 def handle_register(event):
@@ -726,6 +726,7 @@ def handle_register(event):
     auth_method         = parms.get('token_endpoint_auth_method', 'none')
     challenge_method    = parms.get('code_challenge_method', 'S256')
     scope               = parms.get('scope', ' '.join(ALLOWED_SCOPES["guest"])) # optional per the standard
+    provider            = parms.get('provider', 'github') # optional
 
     # check redirect_uris
     if not isinstance(redirect_uris, list) or len(redirect_uris) == 0:
@@ -780,7 +781,8 @@ def handle_register(event):
         'response_types':               response_types,
         'token_endpoint_auth_method':   auth_method,
         'code_challenge_method':        challenge_method,
-        'scope':                        scope
+        'scope':                        scope,
+        'provider':                     provider
     }
 
     # store client record
@@ -792,7 +794,7 @@ def handle_register(event):
     })
 
 
-def handle_login(event, auth_provider: AuthProvider):
+def handle_login(event, auth_providers):
     """
     Handle login via OAuth2.1.
     """
@@ -842,6 +844,11 @@ def handle_login(event, auth_provider: AuthProvider):
         if s not in registered_scope:
             raise RedirectError(redirect_uri, "invalid_scope", f"invalid scope: {s}", client_state)
 
+    # retrieve provider
+    auth_provider = auth_providers.get(session["provider"])
+    if not auth_provider:
+        raise OAuthError(401, 'invalid_client', f'invalid provider: {session["provider"]}')
+
     # store the code challenge associated with this authorization request
     # (keyed per request so concurrent logins with the same client cannot replace each other's challenge)
     request_id = str(uuid.uuid4())
@@ -857,13 +864,13 @@ def handle_login(event, auth_provider: AuthProvider):
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
     host_state = create_signed_state(f"{client_id}:{request_id}:{redirect_uri_b64}:{client_state}")
 
-    # Build GitHub authorization URL
+    # Build authorization URL
     return auth_provider.get_auth_url(host_state)
 
 
 def handle_basic_login(event, auth_provider: AuthProvider):
     """
-    Initiate basic GitHub OAuth 2.0 flow.
+    Initiate basic OAuth 2.0 flow.
     """
     # Get query parameters
     parms = event.get('queryStringParameters') or {}
@@ -879,7 +886,7 @@ def handle_basic_login(event, auth_provider: AuthProvider):
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
     state = create_signed_state(f"{BASIC_CLIENT_ID}:{browser_binding(browser_nonce)}:{redirect_uri_b64}:")
 
-    # return authorization url (host-only cookie, sent back on GitHub's top-level redirect to the callback)
+    # return authorization url (host-only cookie, sent back the top-level redirect to the callback)
     response = auth_provider.get_auth_url(state)
     response['headers']['Set-Cookie'] = f'{LOGIN_BINDING_COOKIE}={browser_nonce}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={AUTHORIZATION_TTL}'
     return response
@@ -968,7 +975,7 @@ def handle_callback(event, auth_provider: AuthProvider):
     return redirect_to_frontend(redirect_uri, parms=callback_parms)
 
 
-def handle_token(event, auth_provider: AuthProvider):
+def handle_token(event, auth_providers):
     """
     Final stage of authorization where client exchanges code for token.
     """
@@ -1009,6 +1016,11 @@ def handle_token(event, auth_provider: AuthProvider):
     # check grant type allowed by session
     if grant_type not in session["grant_types"]:
         raise OAuthError(400, "unauthorized_client", f"client not registered for grant type: {grant_type}")
+
+    # retrieve provider
+    auth_provider = auth_providers.get(session["provider"])
+    if not auth_provider:
+        raise OAuthError(401, 'invalid_client', f'invalid provider: {session["provider"]}')
 
     # get code (deleted on load, so it cannot be retried even if the checks below fail)
     try:
@@ -1203,9 +1215,9 @@ def discovery_metadata():
     base_url = f"https://{AUTHENTICATOR_HOSTNAME}"
     return {
         "issuer": base_url, # Validates that the metadata document it received came from the expected AS (prevents AS mix-up attacks).
-        "authorization_endpoint": f"{base_url}/auth/github/login", # Used by client as log in destination. Required for authorization_code grant.
-        "token_endpoint": f"{base_url}/auth/github/token", # Used by client for POSTs to exchange a code for a token.
-        "registration_endpoint": f"{base_url}/auth/github/register", # Dynamic client registration (RFC 7591)
+        "authorization_endpoint": f"{base_url}/auth/login", # Used by client as log in destination. Required for authorization_code grant.
+        "token_endpoint": f"{base_url}/auth/token", # Used by client for POSTs to exchange a code for a token.
+        "registration_endpoint": f"{base_url}/auth/register", # Dynamic client registration (RFC 7591)
         "jwks_uri": f"{base_url}/.well-known/jwks.json", # fetching public key to verify JWT signatures
         "response_types_supported": sorted(ALLOWED_RESPONSE_TYPES), # Only "code" for OAuth 2.1 (implicit/"token" is removed).
         "grant_types_supported": sorted(ALLOWED_GRANT_TYPES),

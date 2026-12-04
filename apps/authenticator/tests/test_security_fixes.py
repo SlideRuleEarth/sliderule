@@ -117,7 +117,7 @@ def oauth_flow(secretsmanager, session_table, monkeypatch):
 
 def register(redirect_uri=CLIENT_REDIRECT_URI):
     rsps = lambda_gateway({
-        "rawPath": "/auth/github/register",
+        "rawPath": "/auth/register",
         "body": json.dumps({"redirect_uris": [redirect_uri]})
     }, None)
     assert rsps["statusCode"] == 201
@@ -125,7 +125,7 @@ def register(redirect_uri=CLIENT_REDIRECT_URI):
 
 def login_request(client_id, code_verifier, redirect_uri=CLIENT_REDIRECT_URI):
     return lambda_gateway({
-        "rawPath": "/auth/github/login",
+        "rawPath": "/auth/login",
         "queryStringParameters": {
             "response_type": "code",
             "client_id": client_id,
@@ -158,7 +158,7 @@ def token(client_id, code, code_verifier, overrides=None):
         "code_verifier": code_verifier
     } | (overrides or {})
     return lambda_gateway({
-        "rawPath": "/auth/github/token",
+        "rawPath": "/auth/token",
         "requestContext": {"http": {"method": "POST"}},
         "body": urlencode({k: v for k, v in parms.items() if v is not None})
     }, None)
@@ -218,7 +218,7 @@ def test_validate_redirect_accepts_valid(uri, trusted_hosts):
 @pytest.mark.parametrize("uri", AMBIGUOUS_URIS)
 def test_register_rejects_ambiguous(uri, trusted_hosts):
     rsps = lambda_gateway({
-        "rawPath": "/auth/github/register",
+        "rawPath": "/auth/register",
         "body": json.dumps({"redirect_uris": [uri]})
     }, None)
     assert rsps["statusCode"] == 400
@@ -341,7 +341,7 @@ def test_token_rejects_expired_code(oauth_flow):
     assert json.loads(rsps["body"])["error"] == "invalid_grant"
 
 def test_token_rejects_empty_request():
-    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/token", "requestContext": {"http": {"method": "POST"}}}, None)
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_request"
 
@@ -480,7 +480,7 @@ def test_non_loopback_port_must_match(oauth_flow):
     "http://localhost:abc/cb",
 ])
 def test_register_rejects_redirect(trusted_hosts, session_table, redirect_uri):
-    rsps = lambda_gateway({"rawPath": "/auth/github/register", "body": json.dumps({"redirect_uris": [redirect_uri]})}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/register", "body": json.dumps({"redirect_uris": [redirect_uri]})}, None)
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_redirect_uri"
 
@@ -604,38 +604,38 @@ def registration_body(size):
 def test_registration_size_cap(trusted_hosts, session_table, size, status):
     body = registration_body(size)
     assert len(body) == size
-    assert lambda_gateway({"rawPath": "/auth/github/register", "body": body}, None)["statusCode"] == status
+    assert lambda_gateway({"rawPath": "/auth/register", "body": body}, None)["statusCode"] == status
     assert len(session_table) == (1 if status == 201 else 0)
 
 def test_registration_size_cap_applies_after_base64(trusted_hosts, session_table):
     for size, status in [(authenticator.MAX_REGISTRATION_BYTES, 201), (authenticator.MAX_REGISTRATION_BYTES + 1, 400)]:
         body = base64.b64encode(registration_body(size).encode()).decode()
-        assert lambda_gateway({"rawPath": "/auth/github/register", "body": body, "isBase64Encoded": True}, None)["statusCode"] == status
+        assert lambda_gateway({"rawPath": "/auth/register", "body": body, "isBase64Encoded": True}, None)["statusCode"] == status
 
 def test_web_client_registration_fits(trusted_hosts, session_table):
     body = json.dumps(WEB_CLIENT_REGISTRATION)
     assert len(body) < authenticator.MAX_REGISTRATION_BYTES // 8
-    assert lambda_gateway({"rawPath": "/auth/github/register", "body": body}, None)["statusCode"] == 201
+    assert lambda_gateway({"rawPath": "/auth/register", "body": body}, None)["statusCode"] == 201
 
 # M5 - the token endpoint only takes a POST with a form encoded body, so codes stay out of URLs
 def test_token_rejects_get(oauth_flow):
     client_id, code, code_verifier = authorized_code()
     parms = {"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier}
-    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "GET"}}, "queryStringParameters": parms}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/token", "requestContext": {"http": {"method": "GET"}}, "queryStringParameters": parms}, None)
     assert rsps["statusCode"] == 405
     assert token(client_id, code, code_verifier)["statusCode"] == 200 # rejected before the code was used
 
 def test_token_ignores_query_string(oauth_flow):
     client_id, code, code_verifier = authorized_code()
     parms = {"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier}
-    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}, "queryStringParameters": parms}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/token", "requestContext": {"http": {"method": "POST"}}, "queryStringParameters": parms}, None)
     assert rsps["statusCode"] == 400
     assert token(client_id, code, code_verifier)["statusCode"] == 200
 
 def test_token_rejects_json_body(oauth_flow):
     client_id, code, code_verifier = authorized_code()
     body = json.dumps({"grant_type": "authorization_code", "code": code, "redirect_uri": CLIENT_REDIRECT_URI, "client_id": client_id, "code_verifier": code_verifier})
-    rsps = lambda_gateway({"rawPath": "/auth/github/token", "requestContext": {"http": {"method": "POST"}}, "body": body}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/token", "requestContext": {"http": {"method": "POST"}}, "body": body}, None)
     assert rsps["statusCode"] == 400
 
 # M1 - a basic login only completes in the browser that started it
@@ -710,7 +710,7 @@ def test_pat_body_encodings(monkeypatch, encoding):
     get_user.assert_called_once_with("token ghp_x")
 
 def test_register_rejects_form_body(trusted_hosts, session_table):
-    rsps = lambda_gateway({"rawPath": "/auth/github/register", "body": urlencode({"redirect_uris": CLIENT_REDIRECT_URI})}, None)
+    rsps = lambda_gateway({"rawPath": "/auth/register", "body": urlencode({"redirect_uris": CLIENT_REDIRECT_URI})}, None)
     assert rsps["statusCode"] == 400
     assert json.loads(rsps["body"])["error"] == "invalid_client_metadata"
 
@@ -729,7 +729,7 @@ def test_discovery_documents():
     assert "id_token_signing_alg_values_supported" not in oauth
     assert {k: v for k, v in openid.items() if k in oauth} == oauth # openid is a superset of oauth
     assert set(openid) - set(oauth) == {"subject_types_supported", "id_token_signing_alg_values_supported"}
-    assert openid["registration_endpoint"].endswith("/auth/github/register")
+    assert openid["registration_endpoint"].endswith("/auth/register")
     assert oauth["scopes_supported"] == sorted(oauth["scopes_supported"])
 
 @pytest.mark.parametrize("scope, expected", [

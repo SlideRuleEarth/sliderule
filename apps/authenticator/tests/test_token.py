@@ -13,7 +13,7 @@ pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fak
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -34,7 +34,7 @@ def login():
 
     global register_rsps, redirect_uri, state, code_challenge
 
-    login_rqst = build_query_request('/auth/github/login', {
+    login_rqst = build_query_request('/auth/login', {
         "response_type":            "code",
         "client_id":                register_rsps["client_id"],
         "redirect_uri":             redirect_uri,
@@ -74,7 +74,7 @@ def login():
 #
 def test_nominal():
     session = login()
-    rqst = build_form_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
     assert rsps['statusCode'] == 200
@@ -94,7 +94,7 @@ def test_signature_verifies():
     def b64url_decode(part):
         return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
     # issue a token through the full flow, signed by the (fake) KMS key
-    rsps = lambda_gateway(build_form_request('/auth/github/token', login()), None)
+    rsps = lambda_gateway(build_form_request('/auth/token', login()), None)
     header_b64, payload_b64, signature_b64 = json.loads(rsps['body'])["access_token"].split(".")
     # verify it with the public key the authenticator publishes (raises if the signature is wrong)
     pem = lambda_gateway(build_query_request('/auth/pem'), None)["body"]
@@ -109,7 +109,7 @@ def test_signature_verifies():
 #
 def test_back_to_back():
     session = login()
-    rqst = build_form_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/token', session)
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 200
     rsps = lambda_gateway(rqst, None)
@@ -120,7 +120,7 @@ def test_back_to_back():
 #
 def test_invalid_session():
     session = login()
-    rqst = build_form_request('/auth/github/token', session | {"client_id": "bogus"})
+    rqst = build_form_request('/auth/token', session | {"client_id": "bogus"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 401
 
@@ -129,7 +129,7 @@ def test_invalid_session():
 #
 def test_invalid_code():
     session = login()
-    rqst = build_form_request('/auth/github/token', session | {"code": "bogus"})
+    rqst = build_form_request('/auth/token', session | {"code": "bogus"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -138,7 +138,7 @@ def test_invalid_code():
 #
 def test_invalid_grant_type():
     session = login()
-    rqst = build_form_request('/auth/github/token', session | {"grant_type": "general"})
+    rqst = build_form_request('/auth/token', session | {"grant_type": "general"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -147,7 +147,7 @@ def test_invalid_grant_type():
 #
 def test_invalid_redirect():
     session = login()
-    rqst = build_form_request('/auth/github/token', session | {"redirect_uri": "no-where-fast"})
+    rqst = build_form_request('/auth/token', session | {"redirect_uri": "no-where-fast"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -156,6 +156,6 @@ def test_invalid_redirect():
 #
 def test_invalid_verifier():
     session = login()
-    rqst = build_form_request('/auth/github/token', session | {"code_verifier": "just-my-own"})
+    rqst = build_form_request('/auth/token', session | {"code_verifier": "just-my-own"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400

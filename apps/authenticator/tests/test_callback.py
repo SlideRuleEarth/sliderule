@@ -15,7 +15,7 @@ pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fak
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -36,7 +36,7 @@ def login():
 
     global register_rsps, redirect_uri, state, code_challenge
 
-    login_rqst = build_query_request('/auth/github/login', {
+    login_rqst = build_query_request('/auth/login', {
         "response_type":            "code",
         "client_id":                register_rsps["client_id"],
         "redirect_uri":             redirect_uri,

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fak
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -35,7 +35,7 @@ def login():
 
     global register_rsps, redirect_uri, state, code_challenge
 
-    login_rqst = build_query_request('/auth/github/login', {
+    login_rqst = build_query_request('/auth/login', {
         "response_type":            "code",
         "client_id":                register_rsps["client_id"],
         "redirect_uri":             redirect_uri,
@@ -76,7 +76,7 @@ def login():
 def test_nominal(fake_github):
     fake_github.login = AFFILIATE_LOGIN # the GitHub account conftest.py's users file makes an affiliate
     session = login()
-    rqst = build_form_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
     def decode_part(part):

@@ -13,7 +13,7 @@ pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fak
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -46,7 +46,7 @@ parms = {
 # Test Nominal
 #
 def test_nominal():
-    rqst = build_query_request('/auth/github/login', parms)
+    rqst = build_query_request('/auth/login', parms)
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 302
     assert check_dictionary(rsps['headers'], {
@@ -59,7 +59,7 @@ def test_nominal():
 # Test Invalid Session
 #
 def test_invalid_session():
-    rqst = build_query_request('/auth/github/login', parms | {"client_id": "my fake id"})
+    rqst = build_query_request('/auth/login', parms | {"client_id": "my fake id"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 401
 
@@ -67,7 +67,7 @@ def test_invalid_session():
 # Test Invalid Redirect
 #
 def test_invalid_redirect():
-    rqst = build_query_request('/auth/github/login', parms | {"redirect_uri": "goes nowhere"})
+    rqst = build_query_request('/auth/login', parms | {"redirect_uri": "goes nowhere"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 400
 
@@ -75,7 +75,7 @@ def test_invalid_redirect():
 # Test Invalid Response Type
 #
 def test_invalid_response_type():
-    rqst = build_query_request('/auth/github/login', parms | {"response_type": "dont talk back"})
+    rqst = build_query_request('/auth/login', parms | {"response_type": "dont talk back"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 302
 
@@ -83,7 +83,7 @@ def test_invalid_response_type():
 # Test Invalid Challenge Method
 #
 def test_invalid_challenge_method():
-    rqst = build_query_request('/auth/github/login', parms | {"code_challenge_method": "disrespect"})
+    rqst = build_query_request('/auth/login', parms | {"code_challenge_method": "disrespect"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 302
 
@@ -91,6 +91,6 @@ def test_invalid_challenge_method():
 # Test Invalid Scope
 #
 def test_invalid_scope():
-    rqst = build_query_request('/auth/github/login', parms | {"scope": "doctors"})
+    rqst = build_query_request('/auth/login', parms | {"scope": "doctors"})
     rsps = lambda_gateway(rqst, None)
     assert rsps['statusCode'] == 302

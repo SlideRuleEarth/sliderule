@@ -64,12 +64,12 @@ components:
         the authorization code flow.
       flows:
         authorizationCode:
-          authorizationUrl: https://login.slideruleearth.io/auth/github/login
-          tokenUrl: https://login.slideruleearth.io/auth/github/token
+          authorizationUrl: https://login.slideruleearth.io/auth/login
+          tokenUrl: https://login.slideruleearth.io/auth/token
           scopes:
             provisioner:access: Access to provisioner APIs
       x-client-registration:
-        url: https://login.slideruleearth.io/auth/github/register
+        url: https://login.slideruleearth.io/auth/register
         description: >
           Dynamic client registration endpoint. Must be called before initiating
           the authorization code flow to obtain a client_id and client_secret.

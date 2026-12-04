@@ -2,6 +2,12 @@ import traceback
 import requests
 import authenticator
 from github_oauth import GitHubAuthProvider
+from edl_oauth import EDLAuthProvider
+
+AUTH_PROVIDERS = {
+    "github": GitHubAuthProvider(),
+    "edl": EDLAuthProvider()
+}
 
 def lambda_gateway(event, context):
     """
@@ -13,22 +19,28 @@ def lambda_gateway(event, context):
 
     try:
         # Web OAuth2.1 Flow
-        if path == '/auth/github/register':
+        if path == '/auth/register':
             return authenticator.handle_register(event)
-        elif path == '/auth/github/login':
-            return authenticator.handle_login(event, GitHubAuthProvider())
+        elif path == '/auth/login':
+            return authenticator.handle_login(event, AUTH_PROVIDERS)
+        elif path == '/auth/token':
+            return authenticator.handle_token(event, AUTH_PROVIDERS)
         elif path == '/auth/github/callback':
-            return authenticator.handle_callback(event,GitHubAuthProvider())
-        elif path == '/auth/github/token':
-            return authenticator.handle_token(event, GitHubAuthProvider())
+            return authenticator.handle_callback(event, AUTH_PROVIDERS['github'])
+        elif path == '/auth/edl/callback':
+            return authenticator.handle_callback(event, AUTH_PROVIDERS['edl'])
 
         # Web Basic Flow
         elif path == '/auth/github/basic/login':
-            return authenticator.handle_basic_login(event, GitHubAuthProvider())
+            return authenticator.handle_basic_login(event, AUTH_PROVIDERS['github'])
+        elif path == '/auth/edl/basic/login':
+            return authenticator.handle_basic_login(event, AUTH_PROVIDERS['edl'])
 
         # PAT Key Flow
         elif path == '/auth/github/pat':
-            return authenticator.handle_pat_login(event, GitHubAuthProvider())
+            return authenticator.handle_pat_login(event, AUTH_PROVIDERS['github'])
+        elif path == '/auth/edl/pat':
+            return authenticator.handle_pat_login(event, AUTH_PROVIDERS['edl'])
 
         # GitHub Device Flow (for CLI/Python Clients)
         elif path == '/auth/github/device':

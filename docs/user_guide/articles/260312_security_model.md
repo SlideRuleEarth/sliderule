@@ -55,7 +55,7 @@ SlideRule Earth leverages GitHub authentication and account membership status wi
 | Flow | Endpoints | Highest Allowed Role | Notes |
 |:----:|:---------:|:--------------------:|:-----:|
 | Device | /auth/github/device, /auth/github/device/poll | Owner | preferred method for python client |
-| OAuth2.1 Web | /auth/github/register, /auth/github/login, /auth/github/callback, /auth/github/token | Member | preferred method for web applications |
+| OAuth2.1 Web | /auth/register, /auth/login, /auth/github/callback, /auth/token | Member | preferred method for web applications |
 | PAT Key | /auth/github/pat | Member | used for CI/CD pipelines |
 | Basic Web | /auth/github/basic/login | Guest | returns JWT via cookie |
 
