@@ -561,19 +561,8 @@ authenticator-update: authenticator-build ## updates the lambda authenticator fu
 authenticator-logs:
 	aws logs tail /aws/lambda/$(AUTHENTICATOR_STACKNAME)-gateway --since 2h --format short
 
-authenticator-test: ## run authenticator tests
-	cd $(ROOT)/apps/authenticator && \
-	DOMAIN=localhost \
-	AUTHENTICATOR_HOSTNAME=localhost \
-	GITHUB_CLIENT_SECRET_NAME=$(DOMAIN)/github-oauth-client \
-	EDL_CLIENT_SECRET_NAME=$(DOMAIN)/edl-oauth-client \
-	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/oauth-hmac-key \
-	TRUSTED_REDIRECT_HOSTS=localhost \
-	SESSION_TABLE=$(AUTHENTICATOR_STACKNAME)-store \
-	JWT_SIGNING_KEY_ARN=$(JWT_SIGNING_KEY_ARN) \
-	PROJECT_BUCKET=$(PROJECT_BUCKET) \
-	USERS_FILENAME=$(PROJECT_FOLDER)/$(USERS_FILENAME) \
-	pixi run --locked coverage run -m pytest $(ARGS)
+authenticator-test: ## run authenticator tests (against a fake AWS and GitHub; needs no credentials)
+	cd $(ROOT)/apps/authenticator && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/authenticator && pixi run --locked coverage report -m
 
 ########################

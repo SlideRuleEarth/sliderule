@@ -2,6 +2,7 @@ from main import lambda_gateway
 from oauth_helpers import *
 from urllib.parse import urlparse, parse_qsl
 import json
+import base64
 import pytest
 
 pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
@@ -82,6 +83,26 @@ def test_nominal():
     assert "token_type" in token_parms
     assert token_parms["token_type"] == 'Bearer'
     assert token_parms["scope"] == "sliderule:access"
+
+#
+# Test Token Signature
+#
+def test_signature_verifies():
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives import hashes
+    def b64url_decode(part):
+        return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+    # issue a token through the full flow, signed by the (fake) KMS key
+    rsps = lambda_gateway(build_form_request('/auth/github/token', login()), None)
+    header_b64, payload_b64, signature_b64 = json.loads(rsps['body'])["access_token"].split(".")
+    # verify it with the public key the authenticator publishes (raises if the signature is wrong)
+    pem = lambda_gateway(build_query_request('/auth/pem'), None)["body"]
+    load_pem_public_key(pem.encode()).verify(b64url_decode(signature_b64), f"{header_b64}.{payload_b64}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    # and the token names the key the JWKS publishes
+    jwks = json.loads(lambda_gateway(build_query_request('/.well-known/jwks.json'), None)["body"])
+    assert json.loads(b64url_decode(header_b64))["kid"] == jwks["keys"][0]["kid"]
+    assert json.loads(b64url_decode(payload_b64))["sub"] == "github:my-user-name"
 
 #
 # Test Back-To-Back Attempts

@@ -3,26 +3,11 @@ Offline tests for the Earthdata Login provider; needs no AWS resources or EDL ac
     pixi run pytest tests/test_edl_oauth.py
 """
 
-import os
 import json
 import base64
 from urllib.parse import urlparse, parse_qsl
 from unittest import mock
 import pytest
-
-# authenticator reads these at import; only fill them in when run standalone
-for name, value in {
-    "DOMAIN":                   "localhost",
-    "AUTHENTICATOR_HOSTNAME":   "login.slideruleearth.io",
-    "JWT_SIGNING_KEY_ARN":      "test-jwt-key",
-    "HMAC_SIGNING_KEY_ARN":     "test-hmac-key",
-    "TRUSTED_REDIRECT_HOSTS":   "localhost",
-    "SESSION_TABLE":            "test-table",
-    "PROJECT_BUCKET":           "test-bucket",
-    "USERS_FILENAME":           "test-users.json",
-    "EDL_CLIENT_SECRET_NAME":   "test/edl-client",
-}.items():
-    os.environ.setdefault(name, value)
 
 import authenticator
 import edl_oauth

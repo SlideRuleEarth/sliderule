@@ -1,5 +1,6 @@
 from main import lambda_gateway
 from oauth_helpers import *
+from conftest import AFFILIATE_LOGIN
 from urllib.parse import urlparse, parse_qsl
 import json
 import base64
@@ -72,8 +73,8 @@ def login():
 #
 # Test Nominal
 #
-def test_nominal(username, fake_github):
-    fake_github.login = username # the GitHub account that logs in
+def test_nominal(fake_github):
+    fake_github.login = AFFILIATE_LOGIN # the GitHub account conftest.py's users file makes an affiliate
     session = login()
     rqst = build_form_request('/auth/github/token', session)
     rsps = lambda_gateway(rqst, None)

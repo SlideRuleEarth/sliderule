@@ -4,7 +4,6 @@ These need no AWS resources or GitHub stub, so they can run on their own:
     pixi run pytest tests/test_security_fixes.py
 """
 
-import os
 import json
 import base64
 import uuid
@@ -13,20 +12,6 @@ from urllib.parse import urlparse, parse_qsl, urlencode
 from unittest import mock
 import boto3
 import pytest
-
-# authenticator reads these at import; only fill them in when run standalone
-for name, value in {
-    "DOMAIN":                   "localhost",
-    "AUTHENTICATOR_HOSTNAME":   "localhost",
-    "JWT_SIGNING_KEY_ARN":      "test-jwt-key",
-    "HMAC_SIGNING_KEY_ARN":     "test-hmac-key",
-    "TRUSTED_REDIRECT_HOSTS":   "localhost",
-    "SESSION_TABLE":            "test-table",
-    "GITHUB_CLIENT_SECRET_NAME": "test/github-client",
-    "PROJECT_BUCKET":           "test-bucket",
-    "USERS_FILENAME":           "test-users.json",
-}.items():
-    os.environ.setdefault(name, value)
 
 import authenticator
 import github_oauth
