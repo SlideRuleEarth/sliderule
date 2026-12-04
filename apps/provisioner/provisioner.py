@@ -183,11 +183,14 @@ def get_stack_resources(stack_name):
 #
 # Get user asg stacks for parent cluster stack
 #
-def get_cluster_stack_names(cluster_stack_name):
+def get_cluster_stacks(cluster_stack_name):
+    """
+    Returns the descriptions of the cluster stack and its user asg stacks
+    """
     try:
         paginator = cf.get_paginator('describe_stacks')
         return [
-            stack['StackName'] for page in paginator.paginate()
+            stack for page in paginator.paginate()
             for stack in page['Stacks']
             if stack['StackName'].startswith(f"{cluster_stack_name}")
             and stack['StackStatus'] not in ('DELETE_COMPLETE', 'DELETE_IN_PROGRESS')
@@ -195,6 +198,18 @@ def get_cluster_stack_names(cluster_stack_name):
     except Exception as e:
         print(f"Failed to get user asg stacks: {e}")
         return []
+
+#
+# Get list of stacks associated with a cluster
+#
+def get_cluster_stack_names(cluster_stack_name):
+    return [stack['StackName'] for stack in get_cluster_stacks(cluster_stack_name)]
+
+#
+# Get the value a stack was created with for a parameter (None if it has no such parameter)
+#
+def get_stack_parameter(stack, key):
+    return next((p["ParameterValue"] for p in stack.get("Parameters", []) if p["ParameterKey"] == key), None)
 
 #
 # Custom parsing code for API Gateway arrays
@@ -751,12 +766,9 @@ def report_clusters_handler(cluster):
                 report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "is_public", "node_capacity", "spot_capacity"] }
                 # get asgs for cluster and status them
                 report[cluster_name]["users"] = {}
-                asg_stack_names = get_cluster_stack_names(build_cluster_stack_name(cluster_name))
-                for asg_stack_name in asg_stack_names:
-                    stack_name_components = asg_stack_name.split("-")
-                    kind = stack_name_components[-1]
-                    if kind == 'asg':
-                        username = stack_name_components[-2]
+                for stack in get_cluster_stacks(build_cluster_stack_name(cluster_name)):
+                    username = get_stack_parameter(stack, "Username") # only user asg stacks have a Username parameter
+                    if username:
                         details = status_handler({"cluster": cluster_name, "username": username}, 'user')
                         if details["statusCode"] == 200:
                             status = json.loads(details["body"])

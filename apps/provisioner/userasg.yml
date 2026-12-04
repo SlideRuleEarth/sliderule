@@ -116,7 +116,3 @@ Resources:
       StackName: !Ref AWS::StackName
       DeleteAfterMinutes: !Ref TTL
       DeletionLambdaArn: !Ref DestroyLambdaArn
-      Tags:
-        - Key: Username
-          Value: !Ref Username
-          PropagateAtLaunch: true
