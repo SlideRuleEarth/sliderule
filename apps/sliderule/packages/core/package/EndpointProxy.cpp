@@ -299,7 +299,7 @@ int EndpointProxy::luaNumProxyThreads (lua_State* L)
 void* EndpointProxy::collatorThread (void* parm)
 {
     EndpointProxy* proxy = reinterpret_cast<EndpointProxy*>(parm);
-    const char* service = SystemConfig::settings().cluster.value.c_str();
+    const char* service = SystemConfig::settings().service.value.c_str();
     int current_resource = 0;
 
     alert(INFO, RTE_STATUS, proxy->outQ, NULL, "Starting proxy for %s to process %d resource(s) with %d thread(s)", proxy->endpoint, proxy->numResources, proxy->numProxyThreads);
@@ -394,7 +394,7 @@ void* EndpointProxy::collatorThread (void* parm)
 void* EndpointProxy::proxyThread (void* parm)
 {
     EndpointProxy* proxy = reinterpret_cast<EndpointProxy*>(parm);
-    const char* service = SystemConfig::settings().cluster.value.c_str();
+    const char* service = SystemConfig::settings().service.value.c_str();
 
     // build headers
     CurlLib::hdrs_t headers;

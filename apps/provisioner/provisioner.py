@@ -2,6 +2,7 @@ import os
 import re
 import json
 import base64
+import hashlib
 import gzip
 import socket
 import traceback
@@ -25,6 +26,7 @@ sm = boto3.client('secretsmanager')
 sts = boto3.client("sts")
 
 _pubkey_cache = {}
+_salt_cache = None
 
 # ###############################
 # Globals
@@ -87,13 +89,23 @@ def build_cluster_stack_name(cluster):
         raise RuntimeError(f"Invalid cluster name: {cluster}")
 
 #
+# Generate Hash
+#
+def generate_hash(username: str, length=12):
+    global _salt_cache
+    if not _salt_cache:
+        secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/secrets")['SecretString']
+        _salt_cache = json.loads(secret_string)["username_salt"]
+    return hashlib.blake2b(username.encode("utf-8"), digest_size=length, key=_salt_cache).digest()
+
+#
 # Convention for deriving user asg stack name from cluster stack name
 #
 def build_user_asg_stack_name(cluster_stack_name, username):
-    if not isinstance(cluster_stack_name, str):
+    if not isinstance(cluster_stack_name, str) or not isinstance(username, str):
         return None
     elif valid_cluster_name(cluster_stack_name):
-        return f'{cluster_stack_name}-{username}'
+        return f'{cluster_stack_name}-{generate_hash(username)}'
     else:
         raise RuntimeError(f"Invalid cluster stack name: {cluster_stack_name}")
 
@@ -293,8 +305,7 @@ def verify_signature(path, body, username, event):
 
         # get public key
         if username not in _pubkey_cache:
-            secret_name = f"{DOMAIN}/pubkeys"
-            secret_string = sm.get_secret_value(SecretId=secret_name)['SecretString']
+            secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/pubkeys")['SecretString']
             _pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(_pubkey_cache[username].encode("utf-8"))
 
@@ -852,7 +863,7 @@ def lambda_s3access(event, context):
         # get temporary credentials
         credentials = sts.assume_role(
             RoleArn=FEDERATED_S3_ACCESS_ARN,
-            RoleSessionName=f's3access-{username}',
+            RoleSessionName=f's3access-{generate_hash(username)}',
             Policy=json.dumps(policy),
             DurationSeconds=3600 # hardcoded to maximum allowed
         )["Credentials"]
@@ -895,31 +906,31 @@ def lambda_gateway(event, context):
         elif rqst["path"] == '/deploy': # deploys a cluster
             return deploy_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/deploy/{rqst["username"]}': # deploys a user asg connected to a cluster
+        elif rqst["path"] == f'/deploy/user': # deploys a user asg connected to a cluster
             return deploy_handler(rqst, 'user')
 
         elif rqst["path"] == '/extend': # extends the TTL of a cluster
             return extend_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/extend/{rqst["username"]}': # extends the TTL of a user asg connected to a cluster
+        elif rqst["path"] == f'/extend/user': # extends the TTL of a user asg connected to a cluster
             return extend_handler(rqst, 'user')
 
         elif rqst["path"] == '/destroy': # destroys a cluster
             return lambda_destroy(rqst, None)
 
-        elif rqst["path"] == f'/destroy/{rqst["username"]}': # destroys a user asg connected to a cluster
+        elif rqst["path"] == f'/destroy/user': # destroys a user asg connected to a cluster
             return lambda_destroy(rqst | {"stack_name": build_user_asg_stack_name(build_cluster_stack_name(rqst["cluster"]), rqst["username"])}, None)
 
         elif rqst["path"] == '/status': # returns deployment status of a cluster
             return status_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/status/{rqst["username"]}': # returns deployment status of a user asg connected to a cluster
+        elif rqst["path"] == f'/status/user': # returns deployment status of a user asg connected to a cluster
             return status_handler(rqst, 'user')
 
         elif rqst["path"] == '/events': # returns cloudformation stack events for a cluster deployment
             return events_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/events/{rqst["username"]}': # returns cloudformation stack events for a user asg connected to a cluster deployment
+        elif rqst["path"] == f'/events/user': # returns cloudformation stack events for a user asg connected to a cluster deployment
             return events_handler(rqst, 'user')
 
         elif rqst["member"]: # member only APIs

@@ -569,7 +569,7 @@ class Session:
             self.session = session
             self.api_path_suffix = ""
             if self.session.service != self.session.cluster:
-                self.api_path_suffix += f"/{self.session.service}"
+                self.api_path_suffix = "/user"
         def deploy (self, *, allow_anonymous, node_capacity, ttl, version, spot_capacity=0, is_public=False):
             return self.session.gateway_request("deploy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "allow_anonymous": allow_anonymous, "is_public": is_public, "node_capacity": node_capacity, "spot_capacity": spot_capacity, "ttl": ttl, "version": version})
         def extend (self, *, ttl):

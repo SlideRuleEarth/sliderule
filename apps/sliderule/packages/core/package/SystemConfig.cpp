@@ -166,6 +166,7 @@ SystemConfig::SystemConfig(void):
     setIfProvided(alertStream, "ALERT_STREAM");
     setIfProvided(telemetryStream, "TELEMETRY_STREAM");
     setIfProvided(cluster, "CLUSTER");
+    setIfProvided(service, "SERVICE");
     setIfProvided(domain, "DOMAIN");
     setIfProvided(ams, "AMS");
     setIfProvided(containerRegistry, "CONTAINER_REGISTRY");

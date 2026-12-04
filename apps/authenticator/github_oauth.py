@@ -43,7 +43,7 @@ class GitHubAuthProvider(authenticator.AuthProvider):
         if not username:
             raise RuntimeError('Could not get GitHub username')
 
-        return username
+        return f"github:{username}"
 
     @staticmethod
     def get_auth_url(host_state: str) -> dict:

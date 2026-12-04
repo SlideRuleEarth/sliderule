@@ -258,6 +258,7 @@ run: ## run the node locally
 	PROJECT_REGION=$(AWS_REGION) \
 	ORCHESTRATOR=http://127.0.0.1:8050 \
 	CLUSTER=localhost \
+	SERVICE=localhost \
 	DOMAIN=localhost \
 	AMS=http://127.0.0.1:9082 \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
@@ -282,6 +283,7 @@ build: ## build the code using the build environment docker container
 		-e PROJECT_REGION=$(AWS_REGION) \
 		-e ORCHESTRATOR=http://127.0.0.1:8050 \
 		-e CLUSTER=localhost \
+		-e SERVICE=localhost \
 		-e DOMAIN=localhost \
 		-e AMS=http://127.0.0.1:9082 \
 		-e CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
@@ -298,6 +300,7 @@ job: ## execute the job runner locally
 	PROJECT_FOLDER=$(PROJECT_FOLDER) \
 	PROJECT_REGION=$(AWS_REGION) \
 	CLUSTER=localhost \
+	SERVICE=localhost \
 	DOMAIN=localhost \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
 	$(INSTALLDIR)/bin/sliderule $(ROOT)/apps/sliderule/scripts/job_runner.lua $(ARGS)

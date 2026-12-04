@@ -59,7 +59,7 @@ class EDLAuthProvider(authenticator.AuthProvider):
         if not username:
             raise RuntimeError(f'Could not get EDL username: {response.text}')
 
-        return username
+        return f"edl:{username}"
 
     @staticmethod
     def get_auth_url(host_state: str) -> dict:
