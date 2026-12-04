@@ -50,6 +50,9 @@ SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule
 
 MIN_TTL = 15 # minutes, for autoshutdown
 
+# longest rule name is <cluster>-cluster-<16 hex>-shutdown = 30 + 8 + 1 + 16 + 9, exactly EventBridge's 64 character limit
+MAX_CLUSTER_NAME_LENGTH = 30
+
 # request values written into user data scripts must not contain shell metacharacters
 VERSION_PATTERN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}') # docker image tag
 BRANCH_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_./-]{0,99}') # git branch name
@@ -66,7 +69,7 @@ def valid_cluster_name(cluster):
     if (not isinstance(cluster, str)) or \
        (cluster in SYSTEM_KEYWORDS) or \
        (not re.match(r'^[A-Za-z0-9-_]+$', cluster)) or \
-       (len(cluster) > 40):
+       (len(cluster) > MAX_CLUSTER_NAME_LENGTH):
         return False
     else:
         return True
@@ -91,9 +94,10 @@ def build_cluster_stack_name(cluster):
 #
 # Generate Hash
 #
-def generate_hash(username: str, length=12):
+def generate_hash(username: str, length=8):
     """
-    Returns a hex string (2 x length characters) that is valid in stack, rule, and session names
+    Returns a hex string (2 x length characters) that is valid in stack, rule, and session names;
+    callers must not rely on it being unique (see is_user_asg_owner)
     """
     return hashlib.blake2b(username.encode("utf-8"), digest_size=length).hexdigest()
 
@@ -103,10 +107,29 @@ def generate_hash(username: str, length=12):
 def build_user_asg_stack_name(cluster_stack_name, username):
     if not isinstance(cluster_stack_name, str) or not isinstance(username, str):
         return None
-    elif valid_cluster_name(cluster_stack_name):
+    elif cluster_stack_name.endswith('-cluster') and valid_cluster_name(cluster_stack_name.removesuffix('-cluster')):
         return f'{cluster_stack_name}-{generate_hash(username)}'
     else:
         raise RuntimeError(f"Invalid cluster stack name: {cluster_stack_name}")
+
+#
+# Confirm a user asg stack belongs to the user
+#
+def is_user_asg_owner(cluster, username):
+    """
+    Returns true unless an existing user asg stack for this cluster and username was created for someone else;
+    stack names come from a hash of the username, so two usernames could share one, but never a stack
+    """
+    stack_name = build_user_asg_stack_name(build_cluster_stack_name(cluster), username)
+    if stack_name is None:
+        return True # no stack to protect (the handler rejects the request)
+    try:
+        stack = get_stack_description(stack_name)
+    except botocore.exceptions.ClientError as e:
+        if "does not exist" in str(e):
+            return True # no stack yet (e.g. a deploy)
+        raise
+    return get_stack_parameter(stack, "Username") == username
 
 #
 # Get tags for EC2 instances
@@ -915,6 +938,9 @@ def lambda_gateway(event, context):
         # route request
         if rqst == None: # check request
             return json_response(403, {'error': 'internal validation error'})
+
+        elif rqst["path"].endswith('/user') and not is_user_asg_owner(rqst["cluster"], rqst["username"]): # check user capacity belongs to the requester
+            return json_response(403, {'error': 'user capacity belongs to another user'})
 
         elif rqst["path"] == '/info': # only uses info, but still requires validated rqst
             return json_response(200, info)
