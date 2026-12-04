@@ -1,16 +1,18 @@
 from provisioner import lambda_gateway
 
+AFFILIATE = "github:affiliate-user"
+
 #
 # Test Max TTL
 #
-def test_max_ttl(username):
+def test_max_ttl():
     rsps = lambda_gateway({
         "requestContext": {
             "authorizer": {
                 "jwt": {
                     "claims": {
                         "org_roles": '[affiliate]',
-                        "sub": f"{username}",
+                        "sub": AFFILIATE,
                         "aud": '[test]',
                     }
                 }
@@ -24,14 +26,14 @@ def test_max_ttl(username):
 #
 # Test Max Node
 #
-def test_max_node(username):
+def test_max_node():
     rsps = lambda_gateway({
         "requestContext": {
             "authorizer": {
                 "jwt": {
                     "claims": {
                         "org_roles": '[affiliate]',
-                        "sub": f"{username}",
+                        "sub": AFFILIATE,
                         "aud": '[test]',
                     }
                 }
@@ -45,14 +47,14 @@ def test_max_node(username):
 #
 # Test Invalid Cluster
 #
-def test_invalid_cluster(username):
+def test_invalid_cluster():
     rsps = lambda_gateway({
         "requestContext": {
             "authorizer": {
                 "jwt": {
                     "claims": {
                         "org_roles": '[affiliate]',
-                        "sub": f"{username}",
+                        "sub": AFFILIATE,
                         "aud": '[test]',
                     }
                 }

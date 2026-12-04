@@ -1,8 +1,8 @@
 from runner import report_queue_handler, ValidationError
 import pytest
 
-def test_missing_job_state():
-    with pytest.raises(ValidationError):
+def test_missing_job_id():
+    with pytest.raises(ValidationError, match="Must supply job id"): # job_state has a default, job_id does not
         rsps = report_queue_handler({}, "na", ["developer"])
 
 def test_job_state_wrong_type():

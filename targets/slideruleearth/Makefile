@@ -633,15 +633,8 @@ provisioner-update: provisioner-build ## updates the lambda provisioner function
 provisioner-logs: ## display logs for recent provisioner invocations
 	aws logs tail /aws/lambda/$(PROVISIONER_STACKNAME)-gateway --since 2h --format short
 
-provisioner-test: ## run provisioner tests
-	cd $(ROOT)/apps/provisioner && \
-    DOMAIN=$(DOMAIN) \
-	PUBLIC_CLUSTER=$(PUBLIC_CLUSTER) \
-	PROJECT_BUCKET=$(PROJECT_BUCKET) \
-	PROJECT_FOLDER=$(PROJECT_FOLDER) \
-    SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
-	AWS_DEFAULT_REGION=$(AWS_REGION) \
-	pixi run --locked coverage run -m pytest $(ARGS)
+provisioner-test: ## run provisioner tests (against a fake AWS; needs no credentials)
+	cd $(ROOT)/apps/provisioner && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/provisioner && pixi run --locked coverage report -m
 
 ########################
@@ -703,17 +696,8 @@ runner-update: runner-build ## updates the lambda runner functions
 runner-logs: ## display logs from recent runner invocations
 	aws logs tail /aws/lambda/$(RUNNER_STACKNAME)-gateway --since 2h --format short
 
-runner-test: ## run runner tests
-	cd $(ROOT)/apps/runner && \
-    DOMAIN=$(DOMAIN) \
-    ENVIRONMENT_VERSION=$(DOENVIRONMENT_VERSIONMAIN) \
-	PROJECT_PUBLIC_BUCKET=$(PROJECT_PUBLIC_BUCKET) \
-    SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
-    ALERT_EMAIL=$(ALERT_EMAIL) \
-	SECRETS_TABLE=empty \
-	IMAGE_TAGS="sliderule-latest,sliderule-unstable,sliderule-atl24,pysr-latest,pysr-unstable" \
-	AWS_DEFAULT_REGION=$(AWS_REGION) \
-	pixi run --locked coverage run -m pytest $(ARGS)
+runner-test: ## run runner tests (against a fake AWS; needs no credentials)
+	cd $(ROOT)/apps/runner && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/runner && pixi run --locked coverage report -m
 
 ########################

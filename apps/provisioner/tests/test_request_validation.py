@@ -3,14 +3,11 @@ Offline tests for validate_request; needs no AWS resources:
     pixi run pytest tests/test_request_validation.py
 """
 
-import os
 import json
 from unittest import mock
 import pytest
 
-os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
-with mock.patch("boto3.client"), mock.patch("boto3.resource"):
-    import provisioner
+import provisioner
 
 # #######################
 # Globals
