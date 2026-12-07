@@ -112,7 +112,7 @@ def get_secret(secret_name, as_json=True):
     # because this function should only be called on the initial container use
     if secret_name not in _secrets_cache:
         client = boto3.client('secretsmanager')
-        response = client.get_secret_value(SecretId=secret_name)['SecretString']
+        response = client.get_secret_value(SecretId=f"{DOMAIN}/{secret_name}")['SecretString']
         _secrets_cache[secret_name] = json.loads(response) if as_json else response
     return _secrets_cache[secret_name]
 
