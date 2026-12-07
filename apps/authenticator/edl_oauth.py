@@ -7,7 +7,6 @@ import authenticator
 # Earth Data Login Globals
 # =============================================================================
 
-EDL_CLIENT_SECRET_NAME = os.environ['EDL_CLIENT_SECRET_NAME'] # Secrets Manager JSON: {"id": <application client id>, "secret": <application password>}
 EDL_URL = os.environ.get('EDL_URL', 'https://urs.earthdata.nasa.gov') # https://uat.urs.earthdata.nasa.gov for the UAT environment
 
 # =============================================================================
@@ -43,7 +42,7 @@ class EDLAuthProvider(authenticator.AuthProvider):
             },
             data={
                 'token': token.strip(),
-                'client_id': authenticator.get_secret(EDL_CLIENT_SECRET_NAME)["id"]
+                'client_id': authenticator.get_secret("oauth")["edl_client_id"]
             },
             timeout=authenticator.HTTP_TIMEOUT_SECONDS
         )
@@ -65,7 +64,7 @@ class EDLAuthProvider(authenticator.AuthProvider):
     def get_auth_url(host_state: str) -> dict:
         # Build authorization URL (step 2 of the EDL SSO flow)
         auth_parms = {
-            'client_id': authenticator.get_secret(EDL_CLIENT_SECRET_NAME)["id"],
+            'client_id': authenticator.get_secret("oauth")["edl_client_id"],
             'response_type': 'code',
             'redirect_uri': EDLAuthProvider.redirect_uri(),
             'state': host_state
@@ -85,7 +84,7 @@ class EDLAuthProvider(authenticator.AuthProvider):
         """
         response = requests.post(
             f"{EDL_URL}/oauth/token",
-            auth=(authenticator.get_secret(EDL_CLIENT_SECRET_NAME)["id"], authenticator.get_secret(EDL_CLIENT_SECRET_NAME)["secret"]),
+            auth=(authenticator.get_secret("oauth")["edl_client_id"], authenticator.get_secret("oauth")["edl_client_secret"]),
             headers={
                 'Accept': 'application/json',
                 'Content-Type': 'application/x-www-form-urlencoded'

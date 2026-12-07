@@ -7,7 +7,6 @@ import authenticator
 # GitHub Globals
 # =============================================================================
 
-GITHUB_CLIENT_SECRET_NAME = os.environ['GITHUB_CLIENT_SECRET_NAME']
 GITHUB_AUTHORIZE_URL = os.environ.get('GITHUB_AUTHORIZE_URL','https://github.com/login/oauth/authorize')
 GITHUB_TOKEN_URL = os.environ.get('GITHUB_TOKEN_URL','https://github.com/login/oauth/access_token')
 GITHUB_DEVICE_CODE_URL = os.environ.get('GITHUB_DEVICE_CODE_URL','https://github.com/login/device/code')
@@ -49,7 +48,7 @@ class GitHubAuthProvider(authenticator.AuthProvider):
     def get_auth_url(host_state: str) -> dict:
         # Build authorization URL
         auth_parms = {
-            'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+            'client_id': authenticator.get_secret("oauth")["github_client_id"],
             'redirect_uri': f"https://{authenticator.AUTHENTICATOR_HOSTNAME}/auth/github/callback",
             'scope': 'read:org',
             'state': host_state
@@ -73,8 +72,8 @@ class GitHubAuthProvider(authenticator.AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-                'client_secret': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'client_id': authenticator.get_secret("oauth")["github_client_id"],
+                'client_secret': authenticator.get_secret("oauth")["github_client_secret"],
                 'code': code,
                 'redirect_uri': f"https://{authenticator.AUTHENTICATOR_HOSTNAME}/auth/github/callback"
             },
@@ -115,7 +114,7 @@ class GitHubAuthProvider(authenticator.AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
+                'client_id': authenticator.get_secret("oauth")["github_client_id"],
                 'scope': 'read:org'
             },
             timeout=authenticator.HTTP_TIMEOUT_SECONDS
@@ -180,8 +179,8 @@ class GitHubAuthProvider(authenticator.AuthProvider):
                 'Content-Type': 'application/x-www-form-urlencoded'
             },
             data={
-                'client_id': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["id"],
-                'client_secret': authenticator.get_secret(GITHUB_CLIENT_SECRET_NAME)["secret"],
+                'client_id': authenticator.get_secret("oauth")["github_client_id"],
+                'client_secret': authenticator.get_secret("oauth")["github_client_secret"],
                 'device_code': device_code,
                 'grant_type': 'urn:ietf:params:oauth:grant-type:device_code'
             },

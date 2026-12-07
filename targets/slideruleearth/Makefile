@@ -774,8 +774,7 @@ email-create: email-build ## creates the lambda email functions
 		--template-body file://$(ROOT)/apps/email/email.yml \
 		--capabilities 	CAPABILITY_NAMED_IAM \
 		--region 		$(AWS_REGION) \
-		--parameters    ParameterKey=SupportEmails,ParameterValue=$(SUPPORT_EMAILS) \
-						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
+		--parameters    ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
 						ParameterKey=UsersEmail,ParameterValue=$(USERS_EMAIL) \
 						ParameterKey=UsersFilename,ParameterValue=$(PROJECT_FOLDER)/$(USERS_FILENAME) \
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
@@ -805,7 +804,6 @@ email-users-logs: ## display logs for recent users email invocations
 
 email-test: ## run email tests
 	cd $(ROOT)/apps/email && \
-	SUPPORT_EMAILS=$(SUPPORT_EMAILS) \
 	SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
 	USERS_EMAIL=$(USERS_EMAIL) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \

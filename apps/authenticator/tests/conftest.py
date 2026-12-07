@@ -27,7 +27,6 @@ AUTHENTICATOR_ENVIRONMENT = {
     "SESSION_TABLE":                "authenticator-test-store",
     "PROJECT_BUCKET":               "authenticator-test-bucket",
     "USERS_FILENAME":               "config/users.json",
-    "GITHUB_CLIENT_SECRET_NAME":    "localhost/github-oauth-client",
     "EDL_CLIENT_SECRET_NAME":       "localhost/edl-oauth-client",
     "HMAC_SIGNING_KEY_ARN":         "localhost/oauth-hmac-key",
     # JWT_SIGNING_KEY_ARN is set once the signing key exists
@@ -65,8 +64,11 @@ def pytest_configure(config):
 
     # secrets (the HMAC key is a raw string, as authenticator.yml generates it)
     secrets = boto3.client("secretsmanager")
-    secrets.create_secret(Name=os.environ["GITHUB_CLIENT_SECRET_NAME"], SecretString=json.dumps({"id": "test-github-client-id", "secret": "test-github-client-secret"}))
-    secrets.create_secret(Name=os.environ["EDL_CLIENT_SECRET_NAME"], SecretString=json.dumps({"id": "test-edl-client-id", "secret": "test-edl-client-password"}))
+    secrets.create_secret(Name="oauth", SecretString=json.dumps({
+        "github_client_id": "test-github-client-id",
+        "github_client_secret": "test-github-client-secret",
+        "edl_client_id": "test-edl-client-id",
+        "edl_client_secret": "test-edl-client-password"}))
     secrets.create_secret(Name=os.environ["HMAC_SIGNING_KEY_ARN"], SecretString="test-hmac-signing-key")
 
     # users file

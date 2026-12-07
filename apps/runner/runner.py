@@ -94,7 +94,7 @@ def send_email(title, message):
     global _alert_email
     try:
         if not _alert_email:
-            secret_string = sm.get_secret_value(SecretId=f"{DOMAIN}/secrets")['SecretString']
+            secret_string = sm.get_secret_value(SecretId="slideruleearth/secrets")['SecretString']
             _alert_email = json.loads(secret_string)["alert_email"]
         response = ses.send_email(
             Source = SUPPORT_EMAIL,
@@ -131,8 +131,7 @@ def verify_signature(path, body, username, event):
 
         # get public key
         if username not in _pubkey_cache:
-            secret_name = f"{DOMAIN}/pubkeys"
-            secret_string = sm.get_secret_value(SecretId=secret_name)['SecretString']
+            secret_string = sm.get_secret_value(SecretId="slideruleearth/pubkeys")['SecretString']
             _pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(_pubkey_cache[username].encode("utf-8"))
 
