@@ -42,7 +42,7 @@ PROVISIONER_OUTPUTS = {
     "ScheduleLambdaArn":        "arn:aws:lambda:us-east-1:123456789012:function:provisioner-test-schedule",
 }
 
-# developer with a signing key in the {DOMAIN}/pubkeys secret
+# developer with a signing key in the sliderule/pubkeys secret
 DEVELOPER = "github:developer-user"
 
 _fake_aws = None
@@ -64,7 +64,7 @@ def pytest_configure(config):
     key = Ed25519PrivateKey.generate()
     _signing_key = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption())
     public_key = key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
-    boto3.client("secretsmanager").create_secret(Name=f"{os.environ['DOMAIN']}/pubkeys", SecretString=json.dumps({DEVELOPER: public_key}))
+    boto3.client("secretsmanager").create_secret(Name="sliderule/pubkeys", SecretString=json.dumps({DEVELOPER: public_key}))
 
     # the provisioner emails from SUPPORT_EMAIL, which SES only allows once verified
     boto3.client("ses").verify_email_identity(EmailAddress=os.environ["SUPPORT_EMAIL"])

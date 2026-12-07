@@ -30,7 +30,7 @@ RUNNER_ENVIRONMENT = {
     "IMAGE_TAGS":               "sliderule-latest,sliderule-unstable,sliderule-atl24,pysr-latest,pysr-unstable",
 }
 
-# users with signing keys in the {DOMAIN}/pubkeys secret (the runner checks signatures on every request)
+# users with signing keys in the sliderule/pubkeys secret (the runner checks signatures on every request)
 MEMBER = "github:member-user"
 OTHER_MEMBER = "github:other-member"
 DEVELOPER = "github:developer-user"
@@ -59,7 +59,7 @@ def pytest_configure(config):
         key = Ed25519PrivateKey.generate()
         _signing_keys[username] = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption())
         public_keys[username] = key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
-    boto3.client("secretsmanager").create_secret(Name=f"{os.environ['DOMAIN']}/pubkeys", SecretString=json.dumps(public_keys))
+    boto3.client("secretsmanager").create_secret(Name="sliderule/pubkeys", SecretString=json.dumps(public_keys))
 
     # batch: a compute environment, the job queues, and a job definition per image (named as runner.yml names them)
     batch = boto3.client("batch")

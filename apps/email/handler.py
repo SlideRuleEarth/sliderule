@@ -145,7 +145,7 @@ def get_subscribed_users():
 def get_support_emails() -> list:
     global _support_emails
     if not _support_emails:
-        secret_string = sm.get_secret_value(SecretId="slideruleearth/secrets")['SecretString']
+        secret_string = sm.get_secret_value(SecretId="sliderule/secrets")['SecretString']
         _support_emails = [mail.normalize_address(address) for address in json.loads(secret_string)["support_emails"].split(",")]
     return _support_emails
 

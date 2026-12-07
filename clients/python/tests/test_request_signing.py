@@ -16,7 +16,7 @@ def verify_signature(username, domain, path, body, timestamp, signature_b64):
 
         # get public key
         sm = boto3.client('secretsmanager')
-        secret_string = sm.get_secret_value(SecretId="slideruleearth/pubkeys")['SecretString']
+        secret_string = sm.get_secret_value(SecretId="sliderule/pubkeys")['SecretString']
         pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(pubkey_cache[username].encode("utf-8"))
 

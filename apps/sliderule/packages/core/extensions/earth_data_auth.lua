@@ -22,7 +22,7 @@ while sys.alive() do
     sys.log(core.DEBUG, "Fetching Earthdata Credentials...")
 
     -- get new credentials
-    local response, status = core.get(earthdata, nil, nil, nil, nil, nil, aws.secret("secrets", "edl_username"), aws.secret("secrets", "edl_password"))
+    local response, status = core.get(earthdata, nil, nil, nil, nil, nil, aws.secret("sliderule/secrets", "edl_username"), aws.secret("sliderule/secrets", "edl_password"))
 
     -- convert reponse to credential table
     if status then
