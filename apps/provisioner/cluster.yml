@@ -28,10 +28,12 @@ Parameters:
     Type: String
   NodeCapacity:
     Type: Number
-  SpotNodeCapacity:
+  SpotCapacity:
     Type: Number
   TTL:
     Type: Number
+  MaxSpotPrice:
+    Type: String
   AlertStream:
     Type: String
   TelemetryStream:
@@ -76,9 +78,6 @@ Parameters:
   SpotCIDRBlockC:
     Type: String
     Default: "10.0.96.0/20"
-  SpotMaxTotalPrice: # maximum hourly spend on spot nodes (e.g. 15 nodes x $0.20)
-    Type: String
-    Default: "3.00"
 
 Conditions:
 
@@ -86,7 +85,7 @@ Conditions:
     - !Not [!Equals [!Ref ScheduleLambdaArn, ""]]
     - !Not [!Equals [!Ref DestroyLambdaArn, ""]]
 
-  HasSpotCapacity: !Not [!Equals [!Ref SpotNodeCapacity, "0"]]
+  HasSpotCapacity: !Not [!Equals [!Ref SpotCapacity, "0"]]
 
 Resources:
 
@@ -425,7 +424,7 @@ Resources:
         - Key: NodeCapacity
           Value: !Ref NodeCapacity
         - Key: SpotCapacity
-          Value: !Ref SpotNodeCapacity
+          Value: !Ref SpotCapacity
       UserData: !Ref IlbUserData
 
   #
@@ -516,19 +515,19 @@ Resources:
     Properties:
       # best-effort spot nodes spread across all availability zones; the fleet
       # replaces interrupted and unhealthy nodes but never launches more nodes
-      # than fit within SpotMaxTotalPrice per hour, so fewer nodes run as spot
+      # than fit within MaxSpotPrice per hour, so fewer nodes run as spot
       # prices rise (running nodes are not terminated when prices change)
       Type: maintain
       ReplaceUnhealthyInstances: true
       TargetCapacitySpecification:
-        TotalTargetCapacity: !Ref SpotNodeCapacity
-        SpotTargetCapacity: !Ref SpotNodeCapacity
+        TotalTargetCapacity: !Ref SpotCapacity
+        SpotTargetCapacity: !Ref SpotCapacity
         OnDemandTargetCapacity: 0
         DefaultTargetCapacityType: spot
       SpotOptions:
         AllocationStrategy: price-capacity-optimized
         InstanceInterruptionBehavior: terminate
-        MaxTotalPrice: !Ref SpotMaxTotalPrice
+        MaxTotalPrice: !Ref MaxSpotPrice
       LaunchTemplateConfigs:
         - LaunchTemplateSpecification:
             LaunchTemplateId: !Ref NodeLaunchTemplate

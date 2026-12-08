@@ -28,7 +28,7 @@ AUTHENTICATOR_ENVIRONMENT = {
     "PROJECT_BUCKET":               "authenticator-test-bucket",
     "USERS_FILENAME":               "config/users.json",
     "EDL_CLIENT_SECRET_NAME":       "localhost/edl-oauth-client",
-    "HMAC_SIGNING_KEY_ARN":         "localhost/oauth-hmac-key",
+    "HMAC_SIGNING_KEY":             "localhost/oauth-hmac-key",
     # JWT_SIGNING_KEY_ARN is set once the signing key exists
 }
 
@@ -69,7 +69,7 @@ def pytest_configure(config):
         "github_client_secret": "test-github-client-secret",
         "edl_client_id": "test-edl-client-id",
         "edl_client_secret": "test-edl-client-password"}))
-    secrets.create_secret(Name=os.environ["HMAC_SIGNING_KEY_ARN"], SecretString="test-hmac-signing-key")
+    secrets.create_secret(Name=os.environ["HMAC_SIGNING_KEY"], SecretString="test-hmac-signing-key")
 
     # users file
     s3 = boto3.client("s3")

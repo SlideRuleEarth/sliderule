@@ -188,8 +188,8 @@ def test_deploy_cluster(cloudformation):
     rsps = gateway("/deploy", {"cluster": name, "node_capacity": 2, "spot_capacity": 1, "ttl": 60, "is_public": True}, aud=f"[{name}]")
     assert rsps["statusCode"] == 200, rsps
     sent = cloudformation.created[f"{name}-cluster"]["parameters"]
-    assert sent | {} == sent and {k: sent[k] for k in ["Cluster", "NodeCapacity", "SpotNodeCapacity", "TTL", "IsPublic", "AllowAnonymous", "Version", "Domain"]} == {
-        "Cluster": name, "NodeCapacity": "2", "SpotNodeCapacity": "1", "TTL": "60", "IsPublic": "true", "AllowAnonymous": "false", "Version": "latest", "Domain": "localhost"}
+    assert sent | {} == sent and {k: sent[k] for k in ["Cluster", "NodeCapacity", "SpotCapacity", "TTL", "IsPublic", "AllowAnonymous", "Version", "Domain"]} == {
+        "Cluster": name, "NodeCapacity": "2", "SpotCapacity": "1", "TTL": "60", "IsPublic": "true", "AllowAnonymous": "false", "Version": "latest", "Domain": "localhost"}
     assert sent["DestroyLambdaArn"].endswith(":provisioner-test-destroy") and sent["ScheduleLambdaArn"].endswith(":provisioner-test-schedule")
     ilb_script = decode_user_data(sent["IlbUserData"])
     assert "- IS_PUBLIC=true" in ilb_script and "- CLUSTER=" + name in ilb_script and "/ilb:latest" in ilb_script

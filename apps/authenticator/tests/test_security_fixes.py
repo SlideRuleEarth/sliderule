@@ -71,7 +71,7 @@ def secretsmanager(monkeypatch, trusted_hosts):
     client.get_secret_value.side_effect = lambda SecretId: {"SecretString": SECRETS[SecretId]}
     monkeypatch.setattr(authenticator.boto3, "client", mock.MagicMock(return_value=client))
     monkeypatch.setattr(authenticator, "_secrets_cache", authenticator._secrets_cache.copy()) # copy keeps the cache's type, so a set (C3) still fails
-    monkeypatch.setattr(authenticator, "HMAC_SIGNING_KEY_ARN", HMAC_SECRET_NAME)
+    monkeypatch.setattr(authenticator, "HMAC_SIGNING_KEY", HMAC_SECRET_NAME)
     return client
 
 @pytest.fixture

@@ -386,6 +386,7 @@ def get_user_info(claims):
     username = claims.get('sub', '<anonymous>')
     max_nodes = int(claims.get('max_nodes', 0))
     max_ttl = int(claims.get('max_ttl', 0))
+    max_spot_price = int(claims.get('max_spot_price', 0))
     org_roles = parse_claim_array(claims.get('org_roles', "[]"))
     audiences = parse_claim_array(claims.get('aud', "[]"))
     deployable_clusters = {audience for audience in audiences if (valid_cluster_name(audience) or audience == '*')}
@@ -396,7 +397,8 @@ def get_user_info(claims):
         'knownClusters': list(known_clusters),
         'deployableClusters': list(deployable_clusters),
         'maxNodes': max_nodes,
-        'maxTTL': max_ttl
+        'maxTTL': max_ttl,
+        'maxSpotPrice': max_spot_price
     }
 
 #
@@ -499,6 +501,7 @@ def validate_request(event, info):
         "node_capacity": node_capacity,
         "spot_capacity": spot_capacity,
         "ttl": ttl,
+        "max_spot_price": info["maxSpotPrice"],
         "allow_anonymous": allow_anonymous,
         "is_public": is_public,
         "version": version,
@@ -545,8 +548,9 @@ def deploy_handler(rqst, kind):
             {"ParameterKey": "DestroyLambdaArn", "ParameterValue": destroy_lambda_arn},
             {"ParameterKey": "ScheduleLambdaArn", "ParameterValue": schedule_lambda_arn},
             {"ParameterKey": "NodeCapacity", "ParameterValue": str(rqst["node_capacity"])},
-            {"ParameterKey": "SpotNodeCapacity", "ParameterValue": str(rqst["spot_capacity"])},
+            {"ParameterKey": "SpotCapacity", "ParameterValue": str(rqst["spot_capacity"])},
             {"ParameterKey": "TTL", "ParameterValue": str(rqst["ttl"])},
+            {"ParameterKey": "MaxSpotPrice", "ParameterValue": str(rqst["max_spot_price"])},
             {"ParameterKey": "AlertStream", "ParameterValue": ALERT_STREAM},
             {"ParameterKey": "TelemetryStream", "ParameterValue": TELEMETRY_STREAM},
             {"ParameterKey": "IlbUserData", "ParameterValue": ilb_user_data},

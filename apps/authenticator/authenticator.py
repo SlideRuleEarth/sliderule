@@ -23,7 +23,7 @@ from abc import ABC, abstractmethod
 DOMAIN = os.environ['DOMAIN']
 AUTHENTICATOR_HOSTNAME = os.environ['AUTHENTICATOR_HOSTNAME']
 JWT_SIGNING_KEY_ARN = os.environ['JWT_SIGNING_KEY_ARN'] # KMS key ARN for JWT signing (RS256 asymmetric)
-HMAC_SIGNING_KEY_ARN = os.environ['HMAC_SIGNING_KEY_ARN'] # Secrets Manager ARN for HMAC key (OAuth state signing)
+HMAC_SIGNING_KEY = os.environ['HMAC_SIGNING_KEY'] # Secrets Manager ARN for HMAC key (OAuth state signing)
 TRUSTED_REDIRECT_HOSTS = set(os.environ['TRUSTED_REDIRECT_HOSTS'].split()) # Validated against the redirect_uri to prevent attackers from redirecting tokens to malicious sites
 SESSION_TABLE = os.environ['SESSION_TABLE'] # DynamoDB
 PROJECT_BUCKET = os.environ["PROJECT_BUCKET"]
@@ -52,6 +52,13 @@ DEFAULT_MAX_TTL = {
     "affiliate":    720,
     "member":       720,
     "developer":    525600
+}
+
+# Default maximum spot price ($) per hour for org roles
+DEFAULT_MAX_SPOT_PRICE = {
+    "affiliate":    3.00,
+    "member":       20.00,
+    "developer":    50.00
 }
 
 # JWT configuration
@@ -497,7 +504,7 @@ def create_signed_state(payload=''):
     Returns:
         A signed state string
     """
-    signing_key = get_secret(HMAC_SIGNING_KEY_ARN, as_json=False)
+    signing_key = get_secret(HMAC_SIGNING_KEY, as_json=False)
     nonce = secrets.token_urlsafe(16)
     timestamp = str(int(datetime.now(timezone.utc).timestamp()))
 
@@ -538,7 +545,7 @@ def verify_signed_state(state):
     provided_signature = parts[-1]
 
     # Verify HMAC signature
-    signing_key = get_secret(HMAC_SIGNING_KEY_ARN, as_json=False)
+    signing_key = get_secret(HMAC_SIGNING_KEY, as_json=False)
     message = f"{nonce}:{timestamp_str}:{payload}"
     expected_signature = hmac.new(
         signing_key.encode(),
@@ -696,7 +703,8 @@ def authorize_user(username, scope, allowed_org_roles):
         'exp': int(expiration.timestamp()),
         'iss': f"https://{AUTHENTICATOR_HOSTNAME}",
         'max_nodes': user_info.get("max_nodes", DEFAULT_MAX_NODES.get(primary_role, 0)),
-        'max_ttl': user_info.get("max_ttl", DEFAULT_MAX_TTL.get(primary_role, 0))
+        'max_ttl': user_info.get("max_ttl", DEFAULT_MAX_TTL.get(primary_role, 0)),
+        'max_spot_price': user_info.get("max_spot_price", DEFAULT_MAX_SPOT_PRICE.get(primary_role, 0))
     }
 
     # Create minimal signed JWT token (only server-essential fields)
