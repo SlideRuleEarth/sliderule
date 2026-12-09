@@ -16,7 +16,7 @@ apps/sliderule/          # C++ server (the main binary)
 apps/ams/           # Asset Metadata Service (Python/Flask Lambda)
 apps/provisioner/   # Cluster provisioner Lambda (Python)
 apps/runner/        # Job runner Lambda (Python)
-apps/authenticator/ # GitHub OAuth Lambda (Python)
+apps/authenticator/ # OAuth Lambda (Python)
 clients/python/     # pip-installable Python client
 clients/nodejs/     # npm package @sliderule/sliderule
 clients/cli/        # pip-installable command line tools (sliderule-cluster|runner|provisioner|recorder)
