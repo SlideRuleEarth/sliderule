@@ -457,7 +457,7 @@ Resources:
       UserData: !Ref MonitorUserData
 
   #
-  # Autoscaling Group - Cluster Node
+  # Cluster Node
   #
   NodeLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
