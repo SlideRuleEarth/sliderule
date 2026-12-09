@@ -71,6 +71,7 @@ def init (
     plugins=None,
     log_handler=None,
     github_token=None,
+    edl_token=None,
     rethrow=False,
     user_service=False,
     allow_anonymous=False):
@@ -98,6 +99,8 @@ def init (
                         user provided logging handler
         github_token:   str
                         personal access token for GitHub authentication
+        edl_token:      str
+                        personal access token for Earthdata Login authentication
         rethrow:        bool
                         client rethrows exceptions to be handled by calling code
         user_service:   bool
@@ -125,10 +128,11 @@ def init (
         loghandler=log_handler,
         node_capacity=desired_nodes,
         ttl=time_to_live,
-        github_token=github_token,
         rethrow=rethrow,
         user_service=user_service,
-        allow_anonymous=allow_anonymous)
+        allow_anonymous=allow_anonymous,
+        personal_access_token=edl_token or github_token,
+        auth_provider=edl_token and 'edl' or 'github')
     # verify compatibility between client and server versions
     try:
         status = check_version(plugins=plugins)
