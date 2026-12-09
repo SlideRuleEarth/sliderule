@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import boto3
-import botocore.exceptions
 import pytest
 from cryptography.hazmat.primitives.serialization import load_ssh_private_key
 from moto.core import DEFAULT_ACCOUNT_ID

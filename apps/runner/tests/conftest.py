@@ -61,6 +61,10 @@ def pytest_configure(config):
         public_keys[username] = key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
     boto3.client("secretsmanager").create_secret(Name="sliderule/pubkeys", SecretString=json.dumps(public_keys))
 
+    # sliderule secrets
+    sliderule_secrets = {"alert_email": "fake@fake.com"}
+    boto3.client("secretsmanager").create_secret(Name="sliderule/secrets", SecretString=json.dumps(sliderule_secrets))
+
     # batch: a compute environment, the job queues, and a job definition per image (named as runner.yml names them)
     batch = boto3.client("batch")
     role = boto3.client("iam").create_role(RoleName="runner-test-batch", AssumeRolePolicyDocument="{}")["Role"]["Arn"]
