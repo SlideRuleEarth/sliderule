@@ -1,6 +1,3 @@
-"""Tests for sliderule APIs."""
-
-import pytest
 from sliderule import sliderule
 
 #

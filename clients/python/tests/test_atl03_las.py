@@ -1,14 +1,10 @@
-"""Tests for Sliderule LAS/LAZ export using the dataframe pipeline."""
-
 import os
 from contextlib import contextmanager
-
 import numpy as np
 import pytest
 import geopandas
 from pyproj import CRS
 from sliderule import sliderule, icesat2, las
-
 
 
 RESOURCES = ["ATL03_20181017222812_02950102_007_01.h5"]

@@ -1,7 +1,4 @@
-"""Tests for sliderule user URL raster support."""
-
 import sliderule
-import pytest
 from sliderule import raster
 
 sigma = 1.0e-9

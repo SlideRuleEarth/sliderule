@@ -1,5 +1,3 @@
-"""Tests for atl03x bckgrd ancillary fields"""
-
 from sliderule import sliderule
 
 RESOURCES = ["ATL03_20181019065445_03150111_006_02.h5"]
@@ -65,4 +63,3 @@ class TestAtl03xBckgrd:
         assert len(gdf) == 2813
         for field in parms["atl03_bckgrd_fields"]:
             assert len(gdf[field]) == len(gdf)
-

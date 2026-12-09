@@ -1,6 +1,3 @@
-"""Tests for h5 endpoint."""
-
-import pytest
 from sliderule import h5 as h5coro
 
 ATL03_FILE1 = "ATL03_20181019065445_03150111_007_01.h5"

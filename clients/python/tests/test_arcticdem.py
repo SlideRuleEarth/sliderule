@@ -1,5 +1,3 @@
-"""Tests for sliderule arcticdem raster support."""
-
 import pytest
 from pathlib import Path
 import os.path
@@ -10,7 +8,10 @@ from sliderule import earthdata
 from sliderule import earthdata
 
 # Change connection timeout from default 10s to 1s
-sliderule.set_rqst_timeout((1, 60))
+@pytest.fixture
+def init(init):
+    sliderule.set_rqst_timeout((1, 60))
+    return init
 
 TESTDIR = Path(__file__).parent
 

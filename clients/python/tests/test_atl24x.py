@@ -1,5 +1,3 @@
-"""Tests for sliderule icesat2 atl24"""
-
 import pytest
 from pathlib import Path
 from sliderule import sliderule

@@ -1,5 +1,3 @@
-"""Tests for sliderule icesat2 api."""
-
 import pytest
 import sliderule
 from sliderule import earthdata, session
@@ -12,7 +10,10 @@ import json
 TESTDIR = Path(__file__).parent
 
 # Change connection timeout from default 10s to 1s
-sliderule.set_rqst_timeout((1, 60))
+@pytest.fixture
+def init(init):
+    sliderule.set_rqst_timeout((1, 60))
+    return init
 
 # Define regions of interest
 grandmesa = [ {"lon": -108.3435200747503, "lat": 38.89102961045247},

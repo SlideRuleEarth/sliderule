@@ -1,5 +1,3 @@
-"""Tests for sliderule user URL raster support against public AWS-hosted data."""
-
 import pytest
 import sliderule
 from sliderule import raster

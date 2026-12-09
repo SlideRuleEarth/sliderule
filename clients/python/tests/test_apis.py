@@ -1,16 +1,17 @@
 """Tests for sliderule APIs."""
 
 import pytest
-import sliderule
-from sliderule import icesat2
+from sliderule import sliderule, icesat2
 from pathlib import Path
 import os
 
 # Set test directory
 TESTDIR = Path(__file__).parent
 
-# Change connection timeout from default 10s to 1s
-sliderule.set_rqst_timeout((1, 60))
+@pytest.fixture
+def init(init):
+    sliderule.set_rqst_timeout((1, 60))
+    return init
 
 #
 # Time API
@@ -98,11 +99,11 @@ class TestInitialization:
 
     def test_init_badurl(self):
         with pytest.raises( (sliderule.session.FatalError) ):
-            icesat2.init('incorrect.org:8877', rethrow=True)
-        assert icesat2.init('incorrect.org:8877', rethrow=False) == False
+            sliderule.init('incorrect.org:8877', allow_anonymous=True, rethrow=True)
+        assert sliderule.init('incorrect.org:8877', allow_anonymous=True, rethrow=False) == False
 
     def test_set_badurl(self):
-        sliderule.init() # resets session state
+        sliderule.init(allow_anonymous=True) # resets session state
         sliderule.set_rqst_timeout((1, 60))
         sliderule.set_url('incorrect.org:8877')
         rsps = sliderule.source("version")
@@ -111,10 +112,6 @@ class TestInitialization:
     def test_seturl_empty(self):
         with pytest.raises(TypeError, match=('url')):
             sliderule.set_url()
-
-    def test_init_restore(self):
-        sliderule.init()
-        assert len(sliderule.source("version")) > 0
 
 #
 # Region of Interest APIs

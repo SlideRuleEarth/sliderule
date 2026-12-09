@@ -1,6 +1,3 @@
-"""Tests for sliderule parquet support."""
-
-import pytest
 from pathlib import Path
 import numpy
 import geopandas

@@ -1,5 +1,3 @@
-"""Ancillary tests for atl03x"""
-
 import numpy as np
 import math
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""Tests for atl03x"""
-
 import os
 import pytest
 import logging

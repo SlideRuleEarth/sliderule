@@ -1,6 +1,3 @@
-"""Tests for sliderule opendata Copernicus 30 meter raster support."""
-
-import pytest
 from pathlib import Path
 import sliderule
 from sliderule import raster

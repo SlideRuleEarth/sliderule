@@ -1,6 +1,3 @@
-"""Tests for sliderule icesat2 atl06-sr algorithm."""
-
-import pytest
 from sliderule import icesat2
 
 class Test3dCRS:
@@ -63,4 +60,3 @@ class Test3dCRS:
         gdf = icesat2.atl08p(parms, resources=[resource], height_key='h_te_median')
         assert init
         assert len(gdf) > 0
-

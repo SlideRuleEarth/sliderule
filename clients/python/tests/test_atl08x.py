@@ -1,6 +1,3 @@
-"""Tests for atl08x"""
-
-import pytest
 import numpy as np
 from sliderule import sliderule
 

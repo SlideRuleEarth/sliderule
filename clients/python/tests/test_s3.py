@@ -1,6 +1,3 @@
-"""Tests for h5 endpoint."""
-
-import pytest
 import boto3
 from sliderule import sliderule
 

@@ -10,13 +10,7 @@ def pytest_addoption(parser):
     parser.addoption("--desired_nodes", action="store", default=None)
     parser.addoption("--performance", action="store_true", default=False)
     parser.addoption("--username", action="store", default=None)
-
-@pytest.fixture(scope='session')
-def username(request):
-    value = request.config.option.username
-    if value is None:
-        pytest.skip()
-    return value
+    parser.addoption("--allow_anonymous", action="store_true", default=False)
 
 @pytest.fixture(scope='session')
 def domain(request):
@@ -42,13 +36,27 @@ def desired_nodes(request):
             value = int(value)
     return value
 
-@pytest.fixture(scope='function')
-def init(domain, organization, desired_nodes):
-    return sliderule.init(domain, verbose=True, loglevel=logging.DEBUG, organization=organization, desired_nodes=desired_nodes)
-
 @pytest.fixture(scope='session')
 def performance(request):
     return request.config.option.performance
+
+@pytest.fixture(scope='session')
+def username(request):
+    value = request.config.option.username
+    if value is None:
+        pytest.skip()
+    return value
+
+@pytest.fixture(scope='session')
+def allow_anonymous(request):
+    value = request.config.option.allow_anonymous
+    if value is None:
+        pytest.skip()
+    return value
+
+@pytest.fixture(scope='function')
+def init(domain, organization, desired_nodes, allow_anonymous):
+    return sliderule.init(domain, verbose=True, loglevel=logging.DEBUG, organization=organization, desired_nodes=desired_nodes, allow_anonymous=allow_anonymous)
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):

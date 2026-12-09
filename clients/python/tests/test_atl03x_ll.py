@@ -1,5 +1,3 @@
-"""Tests for atl03x"""
-
 from pathlib import Path
 from sliderule import sliderule, earthdata
 

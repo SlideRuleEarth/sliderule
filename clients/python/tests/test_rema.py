@@ -1,6 +1,3 @@
-"""Tests for sliderule rema raster support."""
-
-import pytest
 from pathlib import Path
 from sliderule import sliderule, raster
 

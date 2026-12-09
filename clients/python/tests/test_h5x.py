@@ -1,5 +1,3 @@
-"""Tests for h5x endpoint"""
-
 from sliderule import h5
 
 asset = "icesat2-atl09"

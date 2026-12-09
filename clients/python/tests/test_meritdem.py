@@ -1,6 +1,3 @@
-"""Tests for sliderule merit-s3 raster support."""
-
-import pytest
 from sliderule import sliderule, raster
 
 class TestMerit:

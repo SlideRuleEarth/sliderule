@@ -742,11 +742,11 @@ class Session:
         try:
             # attempt to retrieve token from local cache
             cached_token = self.__load_cache(self.SLIDERULE_TOKEN_CACHE)
-            if cached_token and (cached_token["status"] == "success") and (int(datetime.now().timestamp()) < cached_token["metadata"]["exp"]):
-                return cached_token
-            else:
-                ts = datetime.fromtimestamp(cached_token['metadata']['exp'])
-                self.logger.info(f"Invalid or expired token: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
+            if cached_token:
+                if (cached_token["status"] == "success") and (int(datetime.now().timestamp()) < cached_token["metadata"]["exp"]):
+                    return cached_token
+                else:
+                    self.logger.info(f"Invalid or expired token: {datetime.fromtimestamp(cached_token['metadata']['exp']).strftime('%Y-%m-%d %H:%M:%S')}")
         except Exception as e:
             self.logger.error(f"Exception occurred when reading token from local cache: {e}")
         return None

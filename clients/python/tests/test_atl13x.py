@@ -1,4 +1,3 @@
-import pytest
 from sliderule import sliderule
 
 class TestAtl13x:

@@ -1,6 +1,3 @@
-"""Tests for Lua endpoint failures."""
-
-import pytest
 import sliderule
 
 def catchlogs(rec, session):

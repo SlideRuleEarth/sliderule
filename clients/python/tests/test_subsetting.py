@@ -1,6 +1,3 @@
-"""Tests for sliderule subsetting code."""
-
-import pytest
 from sliderule import icesat2, sliderule
 from pathlib import Path
 import os.path

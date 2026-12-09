@@ -1,5 +1,3 @@
-"""Tests for sliderule 3dep raster support."""
-
 import pytest
 import numpy
 import math

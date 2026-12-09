@@ -1,5 +1,3 @@
-"""Tests datum support and CRS propagation through to raster sampling code."""
-
 import numpy as np
 from pathlib import Path
 from sliderule import sliderule

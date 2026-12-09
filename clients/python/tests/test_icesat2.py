@@ -1,6 +1,3 @@
-"""Tests for sliderule icesat2 atl06-sr algorithm."""
-
-import pytest
 from pyproj import Transformer
 from shapely.geometry import Polygon, Point
 import pandas as pd

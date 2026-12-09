@@ -1,5 +1,3 @@
-"""Tests for atl09 sampler"""
-
 from sliderule import sliderule, h5, io
 
 

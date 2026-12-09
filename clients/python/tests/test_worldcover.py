@@ -1,6 +1,3 @@
-"""Tests for sliderule opendata worldcover raster support."""
-
-import pytest
 from pathlib import Path
 from sliderule import sliderule
 from sliderule import raster

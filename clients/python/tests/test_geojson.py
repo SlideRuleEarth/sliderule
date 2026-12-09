@@ -1,6 +1,3 @@
-"""Tests for sliderule icesat2 geojson support."""
-
-import pytest
 from pathlib import Path
 import os.path
 import sliderule

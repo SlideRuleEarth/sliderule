@@ -1,6 +1,3 @@
-"""Tests for sliderule GEDTM raster support."""
-
-import pytest
 from pathlib import Path
 import sliderule
 from sliderule import raster
@@ -57,4 +54,3 @@ class TestGedtm:
         gdf = raster.sample("gedtm-30meter", points)
         assert init
         assert len(gdf) == 2
-

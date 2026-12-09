@@ -1,8 +1,5 @@
-"""Tests for sliderule icesat2 api."""
-
-import pytest
 import sliderule
-from sliderule import icesat2, gedi, earthdata
+from sliderule import icesat2, gedi
 from pathlib import Path
 import os.path
 

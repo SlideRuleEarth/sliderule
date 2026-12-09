@@ -1,4 +1,3 @@
-import pytest
 from sliderule import icesat2
 import time
 

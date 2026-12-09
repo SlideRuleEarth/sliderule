@@ -1,5 +1,3 @@
-"""Tests for sliderule landsat raster support."""
-
 import pytest
 from pathlib import Path
 import os.path

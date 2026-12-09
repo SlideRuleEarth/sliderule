@@ -1,5 +1,3 @@
-"""Tests for h5p endpoint"""
-
 import pytest
 from sliderule import h5
 import numpy

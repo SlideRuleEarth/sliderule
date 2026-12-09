@@ -1,6 +1,3 @@
-"""Tests for sliderule icesat2 atl06-sr algorithm."""
-
-import pytest
 import os
 import requests
 import tempfile

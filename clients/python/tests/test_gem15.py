@@ -1,5 +1,3 @@
-"""Tests for sliderule GEM-15 raster support."""
-
 import pytest
 from pathlib import Path
 import sliderule

@@ -1,6 +1,3 @@
-"""Tests for sliderule gedi plugin."""
-
-import pytest
 import numpy as np
 from sliderule import sliderule, gedi, earthdata, icesat2
 from pathlib import Path

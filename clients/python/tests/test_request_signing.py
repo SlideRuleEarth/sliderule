@@ -5,7 +5,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 import boto3
 import json
 import base64
-import os
 
 
 def verify_signature(username, domain, path, body, timestamp, signature_b64):

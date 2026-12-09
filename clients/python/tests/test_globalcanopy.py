@@ -1,6 +1,3 @@
-"""Tests for sliderule opendata global canopy raster support."""
-
-import pytest
 from pathlib import Path
 import sliderule
 from sliderule import raster
@@ -38,4 +35,3 @@ class TestGlobalCanopy:
         assert len(gdf) == 2
         assert abs(gdf["value"].iat[0] - vrtValue) < sigma
         assert gdf["file"].iat[0] ==  vrtFile
-

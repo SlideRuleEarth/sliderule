@@ -1,5 +1,3 @@
-"""Tests for atl06x"""
-
 import numpy as np
 import geopandas as gpd
 from pathlib import Path

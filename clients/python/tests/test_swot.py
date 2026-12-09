@@ -1,6 +1,3 @@
-"""Tests for sliderule gedi plugin."""
-
-import pytest
 from sliderule import sliderule, earthdata
 from pathlib import Path
 import os.path
@@ -22,4 +19,3 @@ class Test_GLORYS:
         assert init
         assert len(granules) > 0
         assert 'SWOT_L2_' in granules[0]
-

@@ -1,5 +1,3 @@
-"""Tests for sliderule bluetopo raster support."""
-
 import pytest
 from pathlib import Path
 import sliderule
@@ -38,4 +36,3 @@ class TestBlueTopo:
         gdf = raster.sample("bluetopo-bathy", points, {"bands": ["Elevation", "Uncertainty", "Contributor"]})
         assert init
         assert len(gdf) == 6
-
