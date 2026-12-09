@@ -62,7 +62,7 @@ Dictionary<string> SecretManager::secretCache;
 string SecretManager::get(const char* secret_name, const char* key)
 {
     // check cache for secret
-    const FString cached_secret("%s/%s/%s", SystemConfig::settings().domain.value.c_str(), secret_name, key);
+    const FString cached_secret("%s/%s", secret_name, key);
     secretCacheMutex.lock();
     {
         string value;
@@ -75,7 +75,7 @@ string SecretManager::get(const char* secret_name, const char* key)
     secretCacheMutex.unlock();
 
     // setup AWS secrets manager client
-    const FString aws_secret("%s/%s", SystemConfig::settings().domain.value.c_str(), secret_name);
+    const FString aws_secret("%s", secret_name);
     const Aws::SecretsManager::SecretsManagerClient client;
     Aws::SecretsManager::Model::GetSecretValueRequest request;
     request.SetSecretId(aws_secret.c_str());
