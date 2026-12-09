@@ -59,6 +59,7 @@ services:
       - /var/run/haproxy:/var/run/haproxy
     environment:
       - ALLOW_ANONYMOUS=$ALLOW_ANONYMOUS
+      - IS_PUBLIC=$IS_PUBLIC
       - DOMAIN=$DOMAIN
       - CLUSTER=$CLUSTER
       - JWT_ISSUER=$JWT_ISSUER

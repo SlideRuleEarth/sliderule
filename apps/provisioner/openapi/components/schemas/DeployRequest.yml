@@ -7,7 +7,7 @@ properties:
   cluster:
     type: string
     pattern: '^[A-Za-z0-9-_]+$'
-    maxLength: 40
+    maxLength: 30
     description: >
       Name of the cluster to deploy. Must not be a system keyword
       (login, provisioner, client, recorder, runner, sliderule, monitor).
@@ -35,6 +35,10 @@ properties:
     type: boolean
     default: false
     description: Whether the cluster should allow anonymous access.
+  is_public:
+    type: boolean
+    default: false
+    description: Whether any authenticated user (any token with the sliderule audience) can use the cluster.
   version:
     type: string
     default: latest

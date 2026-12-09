@@ -1,0 +1,23 @@
+[workspace]
+name = "docs"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+python = "3.12.*"
+shapely = "*"
+numpy = "*"
+jupyterlab = "*"
+geopandas = "*"
+matplotlib = "*"
+# conda-forge's node 26 reports itself as "26.x.y-alpha.0.0.0", which mystmd's semver check rejects
+nodejs = "24.*"
+# myst.yml uses the unpinned book-theme, which always resolves to the latest theme release and requires a recent mystmd
+mystmd = ">=1.13"
+# remaining dependencies of the sliderule client, so they come from conda-forge rather than PyPI
+requests = "*"
+pyarrow = "*"
+
+[pypi-dependencies]
+# the api reference is generated from the local client source
+sliderule = { path = "../clients/python", editable = true }

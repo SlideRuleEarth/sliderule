@@ -1,0 +1,14 @@
+[workspace]
+name = "runner"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+# match the python runtime of the lambda (public.ecr.aws/lambda/python:3.13)
+python = "3.13.*"
+boto3 = "*"
+coverage = "*"
+cryptography = "*"
+pytest = "*"
+sliderule = "*"
+moto = ">=5.2.6,<6"

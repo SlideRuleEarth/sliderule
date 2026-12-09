@@ -22,12 +22,12 @@ To support private cluster management and secure access, the SlideRule team deve
 
 ### SlideRule Authenticator
 
-The _SlideRule Authenticator_ is an AWS Lambda–based authentication service that delegates user authentication to GitHub. User login requests are redirected to GitHub’s authorization endpoint, where credentials are verified by GitHub. Upon successful authentication, GitHub returns an authorization grant that the service exchanges for an access token to establish the user’s identity.
+The _SlideRule Authenticator_ is an AWS Lambda–based authentication service that delegates user authentication to an upstream identity provider; see [Logging In](../../getting_started/Account.md) for the supported providers. User login requests are redirected to the identity provider’s authorization endpoint, where credentials are verified by the identity provider. Upon successful authentication, the identity provider returns an authorization grant that the service exchanges for an access token to establish the user’s identity.
 
-The _SlideRule Authenticator_ is available at https://login.slideruleearth.io and exposes the following API endpoints.
-* __/auth/github/login__: Initiates the OAuth 2.1 authorization code flow for browser-based clients.
-* __/auth/github/device__: Implements the OAuth 2.0 device authorization flow for CLI and Python clients.
-* __/auth/github/pat__: Supports authentication using GitHub personal access tokens for automated systems.
+The _SlideRule Authenticator_ is available at https://login.slideruleearth.io and exposes the following API endpoints, where `{provider}` is the identity provider (`github` or `edl`).
+* __/auth/login__: Initiates the OAuth 2.1 authorization code flow for browser-based clients.
+* __/auth/github/device__: Implements the OAuth 2.0 device authorization flow for CLI and Python clients (GitHub accounts only).
+* __/auth/{provider}/pat__: Supports authentication using access tokens issued by the identity provider for automated systems.
 * __/auth/refresh__: Exchanges a valid refresh token for a new JSON Web Token (JWT).
 * __/auth/pem__: Returns the public signing key in PEM format.
 * __/.well-known/jwks.json__: Publishes the public signing keys in JWKS format.
@@ -35,7 +35,7 @@ The _SlideRule Authenticator_ is available at https://login.slideruleearth.io an
 
 ### SlideRule Provisioning System
 
-The _SlideRule Provisioner_ is a serverless provisioning service implemented as a set of AWS Lambda functions. It uses AWS CloudFormation to create, manage, and delete SlideRule clusters. Access to the service requires authentication and verified membership in the SlideRuleEarth GitHub organization.
+The _SlideRule Provisioner_ is a serverless provisioning service implemented as a set of AWS Lambda functions. It uses AWS CloudFormation to create, manage, and delete SlideRule clusters. Access to the service requires authentication and verified membership in the SlideRuleEarth organization.
 
 The _SlideRule Provisioner_ is available at https://provisioner.slideruleearth.io and exposes the following API endpoints.
 * __/deploy__: Provisions a new SlideRule cluster using AWS CloudFormation and assigns it the  `<my_cluster>.slideruleearth.io` subdomain.
@@ -53,7 +53,7 @@ Access to SlideRule services is governed by user privilege level. Each level det
 1. **Anonymous Users** can access clusters only on private clusters configured for anonymous access.
    Anonymous access is not rate limited.
 
-2. **Guests** authenticate with their GitHub accounts and can access public clusters only, with partial endpoint restrictions.
+2. **Guests** authenticate with an account from a supported identity provider and can access public clusters only, with partial endpoint restrictions.
    They are rate limited on the public cluster and have restricted access to some endpoints.
 
 3. **Affiliates** may deploy and access a limited set of private clusters.
@@ -67,14 +67,14 @@ Access to SlideRule services is governed by user privilege level. Each level det
 
 ### Typical Use Case
 
-Users who want access to private clusters must first have a GitHub account and be invited to be a member of the SlideRuleEarth GitHub organization.  Once membership is established, the user can deploy a private cluster directly from their Python script using the SlideRule Python client, or from the SlideRule Web Client.  Each private cluster has a time-to-live (TTL) that can be incrementally extended while still running.  The user then has authenticated access to the private cluster until the end of the time-to-live period is reached, at which point the cluster will automatically delete itself.
+Users who want access to private clusters must first have an account with a supported identity provider and be invited to be a member of the SlideRuleEarth organization.  Membership is granted to the specific account the user logs in with.  Once membership is established, the user can deploy a private cluster directly from their Python script using the SlideRule Python client, or from the SlideRule Web Client.  Each private cluster has a time-to-live (TTL) that can be incrementally extended while still running.  The user then has authenticated access to the private cluster until the end of the time-to-live period is reached, at which point the cluster will automatically delete itself.
 
 ## Using Private Clusters with the SlideRule Python Client
 
 ### Prerequisites
 
 * SlideRule Python client v5.0.2 or above
-* GitHub membership to the SlideRuleEarth organization
+* An account with a supported identity provider that is a member of the SlideRuleEarth organization
 
 ### Authenticate
 
@@ -82,27 +82,33 @@ There are two ways to authenticate using the Python client: (1) a personal acces
 
 #### Personal Access Token
 
-Using the GitHub web or command line client, generate a personal access token (classic) with the following permissions: `public_repo, read:enterprise, read:org, read:public_key, read:user`, and save this key in a secure way on your system.
+Generate an access token with your identity provider and save it in a secure way on your system:
+* **GitHub**: using the GitHub web or command line client, generate a personal access token (classic) with the following permissions: `public_repo, read:enterprise, read:org, read:public_key, read:user`
+* **Earthdata Login**: log in to Earthdata Login, open your profile, and select **Generate Token**
 
-Inside your Python script, provide the PAT to the SlideRule Python client by one of the following methods:
+Inside your Python script, provide the PAT to the SlideRule Python client by one of the following methods, where `<provider>` is `github` (the default) or `edl`:
 
-* Setting the SLIDERULE_GITHUB_TOKEN environment variable with the contents of the PAT
+* Setting the `SLIDERULE_GITHUB_TOKEN` or `SLIDERULE_EDL_TOKEN` environment variable with the contents of the PAT, and creating a SlideRule session for that provider
+```Python
+import sliderule
+session = sliderule.create_session(cluster="<my_cluster>", auth_provider="<provider>")
+```
 
 * Creating a SlideRule session with the PAT key provided
 ```Python
 import sliderule
-session = sliderule.create_session(cluster="<my_cluster>", github_token="<PAT>")
+session = sliderule.create_session(cluster="<my_cluster>", personal_access_token="<PAT>", auth_provider="<provider>")
 ```
 
 * Initializing the SlideRule Python client with the PAT key
 ```Python
 import sliderule
-sliderule.init(github_token="<PAT>")
+sliderule.init(github_token="<PAT>") # or sliderule.init(edl_token="<PAT>")
 ```
 
 #### Device Flow
 
-If a PAT key is not provided by one of the methods described above, and the SlideRule Python client is not configured to bypass authentication, then the client code will automatically initiate the device flow authentication process.  The user will be interactively prompted to navigate to GitHub and enter a one-time verification code.  Once entered, the client will complete the authentication process.
+If a PAT key is not provided by one of the methods described above, and the SlideRule Python client is not configured to bypass authentication, then the client code will automatically initiate the device flow authentication process.  The device flow is only available for GitHub accounts.  The user will be interactively prompted to navigate to GitHub and enter a one-time verification code.  Once entered, the client will complete the authentication process.
 
 
 ### Access
@@ -121,7 +127,7 @@ import sliderule
 sliderule.init(organization="<my_cluster>")
 ```
 
-> Note that behind the scenes, the `sliderule.init` call and `sliderule.create_session` call makes a call to`session.authenticate` to automatically authenticate the caller as a user of the cluster.  It will first look in the environment for `SLIDERULE_GITHUB_TOKEN`, and then if not found, will initiate the device flow authentication process.
+> Note that behind the scenes, the `sliderule.init` call and `sliderule.create_session` call makes a call to`session.authenticate` to automatically authenticate the caller as a user of the cluster.  It will first look in the environment for the token of the session's identity provider (`SLIDERULE_GITHUB_TOKEN` or `SLIDERULE_EDL_TOKEN`), then for a PAT key passed in, and then if not found, will initiate the device flow authentication process.
 
 ### Deploy
 

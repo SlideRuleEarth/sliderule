@@ -25,23 +25,23 @@ paths:
     $ref: 'paths/info.yml'
   /deploy:
     $ref: 'paths/deploy.yml'
-  /deploy/{username}:
+  /deploy/user:
     $ref: 'paths/deploy_user.yml'
   /extend:
     $ref: 'paths/extend.yml'
-  /extend/{username}:
+  /extend/user:
     $ref: 'paths/extend_user.yml'
   /destroy:
     $ref: 'paths/destroy.yml'
-  /destroy/{username}:
+  /destroy/user:
     $ref: 'paths/destroy_user.yml'
   /status:
     $ref: 'paths/status.yml'
-  /status/{username}:
+  /status/user:
     $ref: 'paths/status_user.yml'
   /events:
     $ref: 'paths/events.yml'
-  /events/{username}:
+  /events/user:
     $ref: 'paths/events_user.yml'
   /report/clusters:
     $ref: 'paths/report_clusters.yml'
@@ -64,12 +64,12 @@ components:
         the authorization code flow.
       flows:
         authorizationCode:
-          authorizationUrl: https://login.slideruleearth.io/auth/github/login
-          tokenUrl: https://login.slideruleearth.io/auth/github/token
+          authorizationUrl: https://login.slideruleearth.io/auth/login
+          tokenUrl: https://login.slideruleearth.io/auth/token
           scopes:
             provisioner:access: Access to provisioner APIs
       x-client-registration:
-        url: https://login.slideruleearth.io/auth/github/register
+        url: https://login.slideruleearth.io/auth/register
         description: >
           Dynamic client registration endpoint. Must be called before initiating
           the authorization code flow to obtain a client_id and client_secret.

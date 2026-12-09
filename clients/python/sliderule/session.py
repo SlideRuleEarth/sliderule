@@ -115,49 +115,48 @@ class Session:
     PUBLIC_DOMAIN = "slideruleearth.io"
     PUBLIC_CLUSTER = "sliderule"
     PRIVATE_KEY = ".sliderule_key"
-    ACCESS_TOKEN_CACHE = "ps_access_token.json"
-    MAX_PS_CLUSTER_WAIT_SECS = 600
+    SLIDERULE_TOKEN_CACHE = "sliderule_token.json"
+    MAX_CLUSTER_WAIT_SECS = 600
 
     #
     # constructor
     #
     def __init__ (self,
-        domain          = PUBLIC_DOMAIN,
-        cluster         = PUBLIC_CLUSTER,
-        node_capacity   = None,
-        spot_capacity   = 0,
-        ttl             = 60, # minutes
-        verbose         = False,
-        loglevel        = logging.INFO,
-        loghandler      = None,
-        logname         = "sliderule",
-        trust_env       = False,
-        ssl_verify      = True,
-        rqst_timeout    = (10, 120), # (connection, read) in seconds
-        decode_aux      = True,
-        rethrow         = False,
-        github_token    = None,
-        private_key     = PRIVATE_KEY,
-        user_service    = False,
-        allow_anonymous = False):
+        domain                  = PUBLIC_DOMAIN,
+        cluster                 = PUBLIC_CLUSTER,
+        node_capacity           = None,
+        spot_capacity           = 0,
+        ttl                     = 60, # minutes
+        verbose                 = False,
+        loglevel                = logging.INFO,
+        loghandler              = None,
+        logname                 = "sliderule",
+        rqst_timeout            = (10, 120), # (connection, read) in seconds
+        decode_aux              = True,
+        rethrow                 = False,
+        private_key             = PRIVATE_KEY, # for signing requests
+        user_service            = False,
+        allow_anonymous         = False,
+        personal_access_token   = None,
+        auth_provider           = 'github'):
         '''
         creates and configures a sliderule session
         '''
         # configure parameter arguments
         self.session = requests.Session()
-        self.session.trust_env = trust_env
-        self.ssl_verify = ssl_verify
+        self.session.trust_env = False
         self.rqst_timeout = rqst_timeout
         self.decode_aux = decode_aux
         self.throw_exceptions = rethrow
         self.domain = domain
         self.cluster = cluster
         self.private_key = private_key
+        self.auth_provider = auth_provider
 
         # initialize to empty
-        self.ps_access_token = None
-        self.ps_token_exp = None
-        self.ps_metadata = None
+        self.sliderule_token = None
+        self.sliderule_token_exp = None
+        self.sliderule_token_metadata = None
         self.recdef_table = {}
         self.arrow_file_table = {} # for processing arrowrec records
 
@@ -186,12 +185,13 @@ class Session:
 
         # authenticate for non-public and non-local clusters (default)
         if (not allow_anonymous) and (self.cluster != None):
-            self.authenticate(github_token=github_token)
+            personal_access_token = personal_access_token
+            self.authenticate(personal_access_token=personal_access_token)
 
         # set service
         if user_service:
-            if self.ps_metadata and 'sub' in self.ps_metadata:
-                self.service = self.ps_metadata['sub']
+            if self.sliderule_token_metadata and 'sub' in self.sliderule_token_metadata:
+                self.service = self.sliderule_token_metadata['sub']
             else:
                 raise RuntimeError(f'Unable to initialize user capacity')
         else:
@@ -265,9 +265,9 @@ class Session:
 
                 # Perform Request
                 if not stream:
-                    data = self.session.get(url, data=payload, headers=headers, timeout=self.rqst_timeout, verify=self.ssl_verify)
+                    data = self.session.get(url, data=payload, headers=headers, timeout=self.rqst_timeout)
                 else:
-                    data = self.session.post(url, data=payload, headers=headers, timeout=self.rqst_timeout, stream=True, verify=self.ssl_verify)
+                    data = self.session.post(url, data=payload, headers=headers, timeout=self.rqst_timeout, stream=True)
 
                 # Parse Response
                 stream_source = self.__StreamSource(data)
@@ -304,7 +304,7 @@ class Session:
                     rsps = 'Cluster experiencing heavy load'
                 elif e.response.status_code == 403 or e.response.status_code == 401:
                     rsps = 'Invalid access token'
-                    self.__clear_cache(self.ACCESS_TOKEN_CACHE)
+                    self.__clear_cache(self.SLIDERULE_TOKEN_CACHE)
                     break # skip retries
                 else:
                     rsps = f'HTTP error <{e.response.status_code}> {rsps}'
@@ -431,7 +431,7 @@ class Session:
             # Check for Exit Conditions
             if not block:
                 break
-            elif int(time.time() - start) > self.MAX_PS_CLUSTER_WAIT_SECS: # Timeout
+            elif int(time.time() - start) > self.MAX_CLUSTER_WAIT_SECS: # Timeout
                 self.logger.error("Maximum time allowed waiting for cluster has been exceeded")
                 break
             elif available_nodes >= node_capacity: # Node Capacity Reached
@@ -447,43 +447,43 @@ class Session:
     #
     # authenticate
     #
-    def authenticate (self, github_token=None, force_login=False):
+    def authenticate (self, personal_access_token=None, force_login=False):
         '''
-        gets a bearer token (ps_access_token) from sliderule
-        to use in requests to private clusters
+        gets a bearer token from authenticator to use in requests to sliderule services
         '''
+        import traceback
         # initialize local variables
         login_status = False
-        github_user_token = os.environ.get("SLIDERULE_GITHUB_TOKEN", github_token)
         login_url = "https://login." + self.domain
+        pat = os.environ.get(f"SLIDERULE_{self.auth_provider.upper()}_TOKEN", personal_access_token)
+        new_token = self.__cachedlogin()
 
         # authenticate user
         try:
-            if github_user_token and not force_login:
-                # directly login using a PAT key
-                rsps = self.__patlogin(login_url, github_user_token)
-            else:
-                # attempt device flow login (required for admin privileges)
-                rsps = self.__deviceflow(login_url, force_login=force_login)
+            # attempt login sequence
+            if force_login or not new_token:
+                if pat: new_token = self.__patlogin(login_url, pat)
+                else: new_token = self.__devicelogin(login_url)
 
             # set internal session data
-            if rsps.get('status') == 'success':
+            if new_token.get('status') == 'success':
                 now = time.time()
-                self.ps_metadata = rsps['metadata']
-                self.ps_access_token = rsps['token']
-                self.ps_token_exp =  int(((self.ps_metadata['exp'] - now) / 2) + now)
+                self.sliderule_token_metadata = new_token['metadata']
+                self.sliderule_token = new_token['token']
+                self.sliderule_token_exp = int(((self.sliderule_token_metadata['exp'] - now) / 2) + now)
                 login_status = True
             else:
-                raise RuntimeError(f'{rsps}')
+                raise RuntimeError(f'{new_token}')
 
         except Exception as e:
+            traceback.print_exc()
             self.logger.error(f'Failure attempting to authenticate: {e}')
 
         # log status
         self.logger.info(f'Login status to {login_url}: {login_status and "success" or "failure"}')
 
         # return response metadata
-        return self.ps_metadata
+        return self.sliderule_token_metadata
 
     #
     #  gateway_request
@@ -506,10 +506,10 @@ class Session:
             path = f'{subdomain}.{self.domain}/{api}'
             url = f'https://{path}'
             body = json.dumps(data)
-            if (subdomain == "runner") or (self.ps_metadata and "developer" in self.ps_metadata.get("org_roles", {})):
+            if (subdomain == "runner") or (self.sliderule_token_metadata and "developer" in self.sliderule_token_metadata.get("org_roles", {})):
                 self.__signrequest(headers, path, body) # (optionally) sign request
             def perform_request():
-                return self.session.post(url, data=body, headers=headers, timeout=self.rqst_timeout, verify=self.ssl_verify)
+                return self.session.post(url, data=body, headers=headers, timeout=self.rqst_timeout)
             data = perform_request()
             if data.status_code == 401: # AWS API Gateway will often return a 401 on a cold request
                 retry_delay = 1 # seconds
@@ -535,7 +535,7 @@ class Session:
             # Authorization Error
             if e.response.status_code == 403 or e.response.status_code == 401:
                 self.logger.info(f"Clearing access token cache ...")
-                self.__clear_cache(self.ACCESS_TOKEN_CACHE)
+                self.__clear_cache(self.SLIDERULE_TOKEN_CACHE)
 
             # Error Response
             if self.throw_exceptions:
@@ -569,13 +569,13 @@ class Session:
             self.session = session
             self.api_path_suffix = ""
             if self.session.service != self.session.cluster:
-                self.api_path_suffix += f"/{self.session.service}"
-        def deploy (self, *, allow_anonymous, node_capacity, ttl, version, spot_capacity=0):
-            return self.session.gateway_request("deploy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "allow_anonymous": allow_anonymous, "node_capacity": node_capacity, "spot_capacity": spot_capacity, "ttl": ttl, "version": version})
+                self.api_path_suffix = "/user"
+        def deploy (self, *, allow_anonymous, node_capacity, ttl, version, spot_capacity=0, is_public=False):
+            return self.session.gateway_request("deploy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "allow_anonymous": allow_anonymous, "is_public": is_public, "node_capacity": node_capacity, "spot_capacity": spot_capacity, "ttl": ttl, "version": version})
         def extend (self, *, ttl):
             return self.session.gateway_request("extend" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster, "ttl": ttl})
         def destroy (self):
-            return self.session.gateway_request("destroy", subdomain="provisioner", data={"cluster": self.session.cluster})
+            return self.session.gateway_request("destroy" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster})
         def status (self):
             return self.session.gateway_request("status" + self.api_path_suffix, subdomain="provisioner", data={"cluster": self.session.cluster})
         def events (self):
@@ -626,31 +626,18 @@ class Session:
             def decode_part(part):
                 padded = part + "=" * (-len(part) % 4)
                 return json.loads(base64.urlsafe_b64decode(padded))
-            header_b64, payload_b64, signature_b64 = self.session.ps_access_token.split(".")
+            header_b64, payload_b64, signature_b64 = self.session.sliderule_token.split(".")
             header = decode_part(header_b64)
             claims = decode_part(payload_b64)
             return header, claims
 
     #
-    #  __deviceflow
+    #  __devicelogin
     #
-    def __deviceflow(self, login_url, timeout=60, force_login=False):
+    def __devicelogin(self, login_url, timeout=60):
         """
         Prompt the user through the device flow authentication to GitHub
         """
-        if not force_login:
-            # attempt to retrieve token from local cache
-            result = self.__load_cache(self.ACCESS_TOKEN_CACHE)
-            if result:
-                try:
-                    if (result["status"] == "success") and (int(datetime.now().timestamp()) < result["metadata"]["exp"]):
-                        return result
-                    else:
-                        ts = datetime.fromtimestamp(result['metadata']['exp'])
-                        self.logger.info(f"Invalid or expired token: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
-                except Exception as e:
-                    self.logger.error(f"Exception occurred when reading token from local cache: {e}")
-
         # sequence user through device flow
         try:
             # get device info from github
@@ -694,7 +681,7 @@ class Session:
                 if result['status'] == 'success':
                     print(f"\bsuccess")
                     # attempt to store token to local cache
-                    if not self.__store_cache(self.ACCESS_TOKEN_CACHE, result):
+                    if not self.__store_cache(self.SLIDERULE_TOKEN_CACHE, result):
                         self.logger.info(f"Unsuccessful storing token to local cache")
                     # return metadata
                     return result
@@ -724,11 +711,11 @@ class Session:
     #
     def __patlogin(self, login_url, pat):
         """
-        Login directly with a GitHub Personal Access Token (PAT) key
+        Login directly with a Personal Access Token (PAT) key
         """
         try:
             # make login request
-            response = self.session.post(login_url + '/auth/github/pat', json={'pat': pat})
+            response = self.session.post(login_url + f'/auth/{self.auth_provider}/pat', json={'pat': pat})
             result = response.json()
 
             # return success
@@ -746,6 +733,25 @@ class Session:
         return {'status': 'error'}
 
     #
+    #  __cachedlogin
+    #
+    def __cachedlogin(self):
+        """
+        Login using cached credentials
+        """
+        try:
+            # attempt to retrieve token from local cache
+            cached_token = self.__load_cache(self.SLIDERULE_TOKEN_CACHE)
+            if cached_token and (cached_token["status"] == "success") and (int(datetime.now().timestamp()) < cached_token["metadata"]["exp"]):
+                return cached_token
+            else:
+                ts = datetime.fromtimestamp(cached_token['metadata']['exp'])
+                self.logger.info(f"Invalid or expired token: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
+        except Exception as e:
+            self.logger.error(f"Exception occurred when reading token from local cache: {e}")
+        return None
+
+    #
     #  __buildauthheader
     #
     def __buildauthheader(self, headers):
@@ -753,8 +759,8 @@ class Session:
         builds the necessary authentication header for the http request to private
         clusters by using the bearer token from the provisioning system
         '''
-        if self.ps_access_token:
-            headers['Authorization'] = 'Bearer ' + self.ps_access_token
+        if self.sliderule_token:
+            headers['Authorization'] = 'Bearer ' + self.sliderule_token
 
     #
     #  __signrequest

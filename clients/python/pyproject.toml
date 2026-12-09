@@ -25,7 +25,7 @@ local_scheme = "no-local-version"
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
-platforms = ["linux-64"]
+platforms = ["linux-64", "linux-aarch64"]
 
 [tool.pixi.pypi-dependencies]
 sliderule = { path = ".", editable = true }
@@ -37,6 +37,7 @@ tile = { features = ["tile"], solve-group = "default" }
 test = { features = ["test"], solve-group = "default" }
 dev = { features = ["sign", "test", "dev"], solve-group = "tile" }
 jlab = { features = ["jlab"], solve-group = "dev" }
+publish = { features = ["publish"], no-default-feature = true }
 
 [tool.pixi.tasks]
 
@@ -71,6 +72,14 @@ rasterio = "*"
 scipy = "*"
 tk = "*"
 xyzservices = "*"
+
+[tool.pixi.feature.dev.pypi-dependencies]
+sliderule-cli = { path = "../cli", editable = true, extras = ["progress", "recorder"] }
+
+[tool.pixi.feature.publish.dependencies]
+python = "*"
+python-build = "*"
+twine = "*"
 
 [tool.pixi.feature.jlab.dependencies]
 geojson = "*"

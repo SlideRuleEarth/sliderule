@@ -16,6 +16,9 @@ properties:
   allow_anonymous:
     type: string
     description: Whether the cluster allows anonymous access ("true" or "false").
+  is_public:
+    type: string
+    description: Whether any authenticated user can use the cluster ("true" or "false").
   node_capacity:
     type: string
     description: Configured node capacity.

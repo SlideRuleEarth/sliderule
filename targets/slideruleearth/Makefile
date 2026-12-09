@@ -61,9 +61,13 @@
 #       The user must have up-to-date aws credentials
 #   - Docker
 #       The user must be logged into the AWS Elastic Container Registry
-#   - Conda and Conda-Lock
-#		The Python tests use Conda to manage the runtime environment for the test execution
-#       The Python base image used for the container runtime environment uses conda-lock to create the conda dependency file
+#   - Pixi
+#		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
+#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml; the docker image
+#		is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
+#		The authenticator, email, provisioner, and runner tests run in the pixi environment in each app's directory
+#		The documentation is built in the pixi environment defined in docs/pixi.toml
+#		The PySR docker image is built from the checked in apps/pysr/pixi.lock, which `make pysr-lock` updates
 #	- AWS credentials with permission to access S3 and AWS Elastic Container Registry (ECR), and log in to ECR
 # 		$ aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 742127912612.dkr.ecr.us-west-2.amazonaws.com
 #   - GitHub credentials
@@ -95,9 +99,12 @@ DOCUMENTATION_HTML_DIR = $(DOCUMENTATION_STAGE_DIR)/_build/html
 # kept outside the myst project root, otherwise myst resolves the /openapi links and copies the specs into its own build
 DOCUMENTATION_OPENAPI_DIR = $(STAGE)/openapi
 DOCUMENTATION_ASSET_DIR = /data/web
+DOCUMENTATION_PIXI_RUN = pixi run --locked --manifest-path $(DOCUMENTATION_SOURCE_DIR)/pixi.toml
 PYTHON_STAGE_DIR = $(STAGE)/python
 PYTHON_CLIENT_DIR = $(ROOT)/clients/python
 PYTHON_EXAMPLES_DIR = $(PYTHON_CLIENT_DIR)/examples
+PIXI_RUN = pixi run --manifest-path $(PYTHON_CLIENT_DIR)/pyproject.toml --environment dev
+PIXI_PUBLISH = pixi run --locked --manifest-path $(PYTHON_CLIENT_DIR)/pyproject.toml --environment publish
 NODEJS_STAGE_DIR = $(STAGE)/nodejs
 NODEJS_CLIENT_DIR = $(ROOT)/clients/nodejs
 CLI_STAGE_DIR = $(STAGE)/cli
@@ -161,7 +168,6 @@ TELEMETRY_STREAM = recorder-firehose-telemetry
 
 JWT_ISSUER = https://$(AUTHENTICATOR_HOSTNAME)
 USERS_FILENAME = users.json
-GITHUB_CLIENT_SECRET_NAME ?= $(DOMAIN)/github-oauth-client
 TRUSTED_REDIRECT_HOSTS ?= "$(DOMAIN) localhost 127.0.0.1"
 
 HOSTED_ZONE_ID = $(shell aws route53 list-hosted-zones-by-name \
@@ -183,10 +189,6 @@ SCHEDULE_LAMBDA_ARN = $(shell aws cloudformation describe-stacks \
   --region us-west-2 \
   --query 'Stacks[0].Outputs[?OutputKey==`ScheduleLambdaArn`].OutputValue' \
   --output text)
-ALERT_EMAIL = $(shell aws secretsmanager get-secret-value \
-   --secret-id $(DOMAIN)/secrets \
-   --query SecretString \
-   --output text | jq -r .alert_email)
 JWT_SIGNING_KEY_ARN = $(shell aws cloudformation describe-stacks \
   --stack-name $(AUTHENTICATOR_STACKNAME) \
   --region us-west-2 \
@@ -195,8 +197,6 @@ JWT_SIGNING_KEY_ARN = $(shell aws cloudformation describe-stacks \
 DISTRIBUTION_ID = $(shell aws cloudfront list-distributions \
   --query "DistributionList.Items[?Aliases.Items[0]=='$(DOCUMENTATION_HOSTNAME)'].Id" \
   --output text)
-
-SUPPORT_EMAILS ?= $(ALERT_EMAIL) # currently set to single email address
 
 USERCFG ?= # e.g. -DSKIP_STATIC_ANALYSIS=1
 RUNNER ?= # e.g. valgrind
@@ -252,6 +252,7 @@ run: ## run the node locally
 	PROJECT_REGION=$(AWS_REGION) \
 	ORCHESTRATOR=http://127.0.0.1:8050 \
 	CLUSTER=localhost \
+	SERVICE=localhost \
 	DOMAIN=localhost \
 	AMS=http://127.0.0.1:9082 \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
@@ -276,6 +277,7 @@ build: ## build the code using the build environment docker container
 		-e PROJECT_REGION=$(AWS_REGION) \
 		-e ORCHESTRATOR=http://127.0.0.1:8050 \
 		-e CLUSTER=localhost \
+		-e SERVICE=localhost \
 		-e DOMAIN=localhost \
 		-e AMS=http://127.0.0.1:9082 \
 		-e CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
@@ -292,6 +294,7 @@ job: ## execute the job runner locally
 	PROJECT_FOLDER=$(PROJECT_FOLDER) \
 	PROJECT_REGION=$(AWS_REGION) \
 	CLUSTER=localhost \
+	SERVICE=localhost \
 	DOMAIN=localhost \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
 	$(INSTALLDIR)/bin/sliderule $(ROOT)/apps/sliderule/scripts/job_runner.lua $(ARGS)
@@ -319,43 +322,31 @@ sliderule-openapi: ## build, bundle, and lint the open api docs for sliderule
 	npx --yes @redocly/cli bundle $(INSTALLDIR)/etc/sliderule/openapi/$*/openapi.yml -o $(INSTALLDIR)/etc/sliderule/openapi/$*.json --ext json
 	- npx --yes @redocly/cli lint --config $(INSTALLDIR)/etc/sliderule/openapi/$*/redocly.yml $(INSTALLDIR)/etc/sliderule/openapi/$*.json
 
-python: ## build and install the python client locally
+python-publish: ## build and publish the python client
 	- rm -Rf $(PYTHON_STAGE_DIR)
-	cd $(PYTHON_CLIENT_DIR) && python -m build --outdir $(PYTHON_STAGE_DIR)
-	python -m pip install --force-reinstall --no-deps $(PYTHON_STAGE_DIR)/sliderule-*.whl
-	conda run -n sliderule --no-capture-output sh -c 'python -m pip install --force-reinstall --no-deps $(PYTHON_STAGE_DIR)/sliderule-*.whl'
-
-python-publish: python ## build and publish the python client
-	@version=$$(cd $(PYTHON_CLIENT_DIR) && python -m setuptools_scm); \
-	@echo "Publishing the sliderule python client $$version"; \
-	case "$$version" in \
-		*.dev*) \
-			echo "ERROR: refusing to publish development version $$version"; \
-			exit 1; \
-			;; \
-	esac;
-	cd $(PYTHON_CLIENT_DIR) && python -m twine upload --verbose $(PYTHON_STAGE_DIR)/*
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_PUBLISH) python -m build --outdir $(PYTHON_STAGE_DIR)
+	@if ls $(PYTHON_STAGE_DIR) | grep -q '\.dev'; then \
+		echo "ERROR: refusing to publish development version: $$(ls $(PYTHON_STAGE_DIR))"; \
+		exit 1; \
+	fi
+	$(PIXI_PUBLISH) twine check --strict $(PYTHON_STAGE_DIR)/*
+	@echo "Publishing the sliderule python client: $$(ls $(PYTHON_STAGE_DIR))"
+	$(PIXI_PUBLISH) twine upload --verbose $(PYTHON_STAGE_DIR)/*
 
 python-test: ## run python client tests
-	conda run -n sliderule --no-capture-output \
-	sh -c 'cd $(ROOT)/clients/python && coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS) && coverage report -m'
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
+	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage report -m
 
-cli: ## build and install the command line tool locally
+cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)
-	cd $(CLI_CLIENT_DIR) && python -m build --outdir $(CLI_STAGE_DIR)
-	python -m pip install --force-reinstall --no-deps $(CLI_STAGE_DIR)/sliderule_cli-*.whl
-	conda run -n sliderule --no-capture-output sh -c 'python -m pip install --force-reinstall --no-deps $(CLI_STAGE_DIR)/sliderule_cli-*.whl'
-
-cli-publish: cli ## build and publish the command line tool
-	@version=$$(cd $(CLI_CLIENT_DIR) && python -m setuptools_scm); \
-	@echo "Publishing the sliderule command line tool $$version"; \
-	case "$$version" in \
-		*.dev*) \
-			echo "ERROR: refusing to publish development version $$version"; \
-			exit 1; \
-			;; \
-	esac;
-	cd $(CLI_CLIENT_DIR) && python -m twine upload --verbose $(CLI_STAGE_DIR)/*
+	cd $(CLI_CLIENT_DIR) && $(PIXI_PUBLISH) python -m build --outdir $(CLI_STAGE_DIR)
+	@if ls $(CLI_STAGE_DIR) | grep -q '\.dev'; then \
+		echo "ERROR: refusing to publish development version: $$(ls $(CLI_STAGE_DIR))"; \
+		exit 1; \
+	fi
+	$(PIXI_PUBLISH) twine check --strict $(CLI_STAGE_DIR)/*
+	@echo "Publishing the sliderule command line tool: $$(ls $(CLI_STAGE_DIR))"
+	$(PIXI_PUBLISH) twine upload --verbose $(CLI_STAGE_DIR)/*
 
 nodejs-publish: ## build and publish the nodejs client (requires: npm login)
 	-rm -Rf $(NODEJS_STAGE_DIR)
@@ -418,16 +409,14 @@ monitor-agent-docker: ## build monitor agent docker image; needs VERSION
 	cd $(MONITOR_AGENT_STAGE_DIR); docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/monitor-agent:$(VERSION) .
 
 ams-lock: ## update dependencies of ams
-	cd docker/ams && conda-lock -p linux-$(ARCH) -f $(ROOT)/apps/ams/environment.yml
-	cd docker/ams && conda-lock render -p linux-$(ARCH)
+	cd $(ROOT)/apps/ams && pixi update
 
 ams-docker: ## build ams docker image; uses VERSION
 	-rm -Rf $(AMS_STAGE_DIR)
 	mkdir -p $(AMS_STAGE_DIR)
 	cp docker/ams/Dockerfile.$(ARCH) $(AMS_STAGE_DIR)/Dockerfile
-	cp docker/ams/conda-* $(AMS_STAGE_DIR)
+	cp $(ROOT)/apps/ams/pixi.toml $(ROOT)/apps/ams/pixi.lock $(AMS_STAGE_DIR)
 	cp docker/ams/docker-entrypoint.sh $(AMS_STAGE_DIR)
-	cp $(ROOT)/apps/ams/pyproject.toml $(AMS_STAGE_DIR)
 	cp $(ROOT)/version.txt $(AMS_STAGE_DIR)
 	chmod +x $(AMS_STAGE_DIR)/docker-entrypoint.sh
 	mkdir $(AMS_STAGE_DIR)/ams
@@ -435,13 +424,11 @@ ams-docker: ## build ams docker image; uses VERSION
 	cd $(AMS_STAGE_DIR) && docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/ams:$(VERSION) .
 
 ams-run: ## run ams locally
-	cd $(ROOT)/apps/ams && \
-	conda run -n ams --no-capture-output \
-	flask --app ams run --debug --port 9082
+	cd $(ROOT)/apps/ams && pixi run --locked flask --app ams run --debug --port 9082
 
 ams-test: ## run ams tests
-	conda run -n ams --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/ams && coverage run -m pytest $(ARGS) && coverage report -m'
+	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
 
 ########################
 # Cluster Targets
@@ -463,7 +450,7 @@ cluster-docker-push: ## push all cluster images to container registries (and doc
 
 cluster-deploy-candidate: ## deploy candidate public cluster
 	@echo "Deploying cluster <$(PUBLIC_CLUSTER)-$(TIMESTAMP)>"
-	sliderule-provisioner deploy --domain $(DOMAIN) --cluster $(PUBLIC_CLUSTER)-$(TIMESTAMP) --node_capacity 5 --spot_capacity 5 --ttl 525600 --version latest
+	sliderule-provisioner deploy --domain $(DOMAIN) --cluster $(PUBLIC_CLUSTER)-$(TIMESTAMP) --is_public true --node_capacity 5 --spot_capacity 5 --ttl 525600 --version latest
 
 cluster-go-live: ## switch dns entry of public cluster
 	aws cloudformation deploy \
@@ -527,7 +514,10 @@ authenticator-build: ## builds the authenticator lambda package zipfile
 		--entrypoint /bin/bash \
 		public.ecr.aws/lambda/python:3.13 \
 		-c "pip install --target /host/package -r /host/requirements.txt"
+	cp $(ROOT)/apps/authenticator/main.py $(AUTHENTICATOR_STAGE_DIR)/package/
+	cp $(ROOT)/apps/authenticator/authenticator.py $(AUTHENTICATOR_STAGE_DIR)/package/
 	cp $(ROOT)/apps/authenticator/github_oauth.py $(AUTHENTICATOR_STAGE_DIR)/package/
+	cp $(ROOT)/apps/authenticator/edl_oauth.py $(AUTHENTICATOR_STAGE_DIR)/package/
 	cd $(AUTHENTICATOR_STAGE_DIR)/package/ && zip -r -q $(AUTHENTICATOR_STAGE_DIR)/$(AUTHENTICATOR_ZIPFILE) . -x "*__pycache__*"
 
 authenticator-create: authenticator-build  ## creates the lambda authenticator functions
@@ -538,9 +528,7 @@ authenticator-create: authenticator-build  ## creates the lambda authenticator f
 		--capabilities 	CAPABILITY_NAMED_IAM \
 		--region 		$(AWS_REGION) \
 		--parameters	ParameterKey=Domain,ParameterValue=$(DOMAIN) \
-						ParameterKey=PublicCluster,ParameterValue=$(PUBLIC_CLUSTER) \
 						ParameterKey=AuthenticatorHostname,ParameterValue=$(AUTHENTICATOR_HOSTNAME) \
-						ParameterKey=GitHubClientSecretName,ParameterValue=$(GITHUB_CLIENT_SECRET_NAME) \
 						ParameterKey=HostedZoneId,ParameterValue=$(HOSTED_ZONE_ID) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=TrustedRedirectHosts,ParameterValue=$(TRUSTED_REDIRECT_HOSTS) \
@@ -568,25 +556,9 @@ authenticator-update: authenticator-build ## updates the lambda authenticator fu
 authenticator-logs:
 	aws logs tail /aws/lambda/$(AUTHENTICATOR_STACKNAME)-gateway --since 2h --format short
 
-authenticator-test: ## run authenticator tests
-	conda run -n authenticator --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/authenticator && \
-	DOMAIN=localhost \
-	PUBLIC_CLUSTER=localhost \
-	AUTHENTICATOR_HOSTNAME=localhost \
-	GITHUB_CLIENT_SECRET_NAME=$(DOMAIN)/github-oauth-client \
-	HMAC_SIGNING_KEY_ARN=$(DOMAIN)/github-oauth-hmac-key \
-	TRUSTED_REDIRECT_HOSTS=localhost \
-	SESSION_TABLE=$(AUTHENTICATOR_STACKNAME)-store \
-	GITHUB_AUTHORIZE_URL=http://localhost:9083/login/oauth/authorize \
-	GITHUB_TOKEN_URL=http://localhost:9083/login/oauth/access_token \
-	GITHUB_DEVICE_CODE_URL=http://localhost:9083/login/device/code \
-	GITHUB_API_URL=http://localhost:9083/api \
-	JWT_SIGNING_KEY_ARN=$(JWT_SIGNING_KEY_ARN) \
-	PROJECT_BUCKET=$(PROJECT_BUCKET) \
-	USERS_FILENAME=$(PROJECT_FOLDER)/$(USERS_FILENAME) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+authenticator-test: ## run authenticator tests (against a fake AWS and GitHub; needs no credentials)
+	cd $(ROOT)/apps/authenticator && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/authenticator && pixi run --locked coverage report -m
 
 ########################
 # Provisioner Targets
@@ -635,7 +607,6 @@ provisioner-create: provisioner-build ## creates the lambda provisioner function
 						ParameterKey=AlertStream,ParameterValue=$(ALERT_STREAM) \
 						ParameterKey=TelemetryStream,ParameterValue=$(TELEMETRY_STREAM) \
 						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
-						ParameterKey=AlertEmail,ParameterValue=$(ALERT_EMAIL) \
 						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(PROVISIONER_ZIPFILE)
 	aws cloudformation wait stack-create-complete --stack-name $(PROVISIONER_STACKNAME)
 
@@ -656,16 +627,9 @@ provisioner-update: provisioner-build ## updates the lambda provisioner function
 provisioner-logs: ## display logs for recent provisioner invocations
 	aws logs tail /aws/lambda/$(PROVISIONER_STACKNAME)-gateway --since 2h --format short
 
-provisioner-test: ## run provisioner tests
-	conda run -n provisioner --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/provisioner && \
-    DOMAIN=$(DOMAIN) \
-	PUBLIC_CLUSTER=$(PUBLIC_CLUSTER) \
-	PROJECT_BUCKET=$(PROJECT_BUCKET) \
-	PROJECT_FOLDER=$(PROJECT_FOLDER) \
-    SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+provisioner-test: ## run provisioner tests (against a fake AWS; needs no credentials)
+	cd $(ROOT)/apps/provisioner && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/provisioner && pixi run --locked coverage report -m
 
 ########################
 # Runner Targets
@@ -704,7 +668,6 @@ runner-create: runner-build ## creates the lambda runner functions
 						ParameterKey=AlertStream,ParameterValue=$(ALERT_STREAM) \
 						ParameterKey=TelemetryStream,ParameterValue=$(TELEMETRY_STREAM) \
 						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
-						ParameterKey=AlertEmail,ParameterValue=$(ALERT_EMAIL) \
 						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(RUNNER_ZIPFILE)
 	aws cloudformation wait stack-create-complete --stack-name $(RUNNER_STACKNAME)
 
@@ -726,32 +689,24 @@ runner-update: runner-build ## updates the lambda runner functions
 runner-logs: ## display logs from recent runner invocations
 	aws logs tail /aws/lambda/$(RUNNER_STACKNAME)-gateway --since 2h --format short
 
-runner-test: ## run runner tests
-	conda run -n runner --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/runner && \
-    DOMAIN=$(DOMAIN) \
-    ENVIRONMENT_VERSION=$(DOENVIRONMENT_VERSIONMAIN) \
-	PROJECT_PUBLIC_BUCKET=$(PROJECT_PUBLIC_BUCKET) \
-    SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
-    ALERT_EMAIL=$(ALERT_EMAIL) \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+runner-test: ## run runner tests (against a fake AWS; needs no credentials)
+	cd $(ROOT)/apps/runner && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/runner && pixi run --locked coverage report -m
 
 ########################
 # PySR Targets
 ########################
 
 pysr-lock: ## update dependencies of pysr
-	cd docker/pysr && conda-lock -p linux-$(ARCH) -f $(ROOT)/apps/pysr/environment.yml
-	cd docker/pysr && conda-lock render -p linux-$(ARCH)
+	cd $(ROOT)/apps/pysr && pixi update
 
 pysr-docker: ## build pysr docker image; uses VERSION
 	-rm -Rf $(PYSR_STAGE_DIR)
 	mkdir -p $(PYSR_STAGE_DIR)
 	cp docker/pysr/Dockerfile.$(ARCH) $(PYSR_STAGE_DIR)/Dockerfile
-	cp docker/pysr/conda-* $(PYSR_STAGE_DIR)
+	cp $(ROOT)/apps/pysr/pixi.toml $(ROOT)/apps/pysr/pixi.lock $(PYSR_STAGE_DIR)
 	cp $(ROOT)/apps/pysr/job_runner.py $(PYSR_STAGE_DIR)
-	rsync -a $(PYTHON_CLIENT_DIR) $(PYSR_STAGE_DIR) --exclude build --exclude .pytest_cache --exclude sliderule.egg-info --exclude __pycache__
+	rsync -a $(PYTHON_CLIENT_DIR) $(PYSR_STAGE_DIR) --exclude build --exclude .pytest_cache --exclude sliderule.egg-info --exclude __pycache__ --exclude .pixi
 	cd $(PYSR_STAGE_DIR) && docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/pysr:$(VERSION) .
 
 pysr-docker-push: ## push pysr docker image; uses VERSION
@@ -820,8 +775,7 @@ email-create: email-build ## creates the lambda email functions
 		--template-body file://$(ROOT)/apps/email/email.yml \
 		--capabilities 	CAPABILITY_NAMED_IAM \
 		--region 		$(AWS_REGION) \
-		--parameters    ParameterKey=SupportEmails,ParameterValue=$(SUPPORT_EMAILS) \
-						ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
+		--parameters    ParameterKey=SupportEmail,ParameterValue=$(SUPPORT_EMAIL) \
 						ParameterKey=UsersEmail,ParameterValue=$(USERS_EMAIL) \
 						ParameterKey=UsersFilename,ParameterValue=$(PROJECT_FOLDER)/$(USERS_FILENAME) \
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
@@ -850,16 +804,15 @@ email-users-logs: ## display logs for recent users email invocations
 	aws logs tail /aws/lambda/$(EMAIL_STACKNAME)-users --since 2h --format short
 
 email-test: ## run email tests
-	conda run -n email --no-capture-output \
-	sh -c 'cd $(ROOT)/apps/email && \
-	SUPPORT_EMAILS=$(SUPPORT_EMAILS) \
+	cd $(ROOT)/apps/email && \
 	SUPPORT_EMAIL=$(SUPPORT_EMAIL) \
 	USERS_EMAIL=$(USERS_EMAIL) \
 	PROJECT_BUCKET=$(PROJECT_BUCKET) \
 	USERS_FILENAME=$(PROJECT_BUCKET)/$(USERS_FILENAME) \
 	S3_PREFIX="test/" \
-	coverage run -m pytest $(ARGS) && \
-	coverage report -m'
+	AWS_DEFAULT_REGION=$(AWS_REGION) \
+	pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/email && pixi run --locked coverage report -m
 
 ########################
 # Documentation Targets
@@ -868,17 +821,14 @@ email-test: ## run email tests
 documentation-prep: ## create environment for building documentation
 	rm -Rf $(DOCUMENTATION_STAGE_DIR)
 	mkdir -p $(DOCUMENTATION_STATIC_DIR)
-	rsync -a $(DOCUMENTATION_SOURCE_DIR)/ $(DOCUMENTATION_STAGE_DIR) --exclude _build --exclude api_reference
+	rsync -a $(DOCUMENTATION_SOURCE_DIR)/ $(DOCUMENTATION_STAGE_DIR) --exclude _build --exclude api_reference --exclude .pixi --exclude pixi.toml --exclude pixi.lock --exclude .gitattributes
 	sed -i 's/$${VERSION}/$(shell cat $(PYTHON_CLIENT_DIR)/version.txt)/' $(DOCUMENTATION_STAGE_DIR)/index.md
 	cp $(PYTHON_EXAMPLES_DIR)/* $(DOCUMENTATION_STATIC_DIR)
 	cp $(DOCUMENTATION_ASSET_DIR)/* $(DOCUMENTATION_STATIC_DIR)
 
 documentation-build: ## generate the static html with myst
-	conda run -n myst --no-capture-output \
-	sh -c 'pip install $(PYTHON_CLIENT_DIR) && \
-	cd $(DOCUMENTATION_STAGE_DIR) && \
-	python gen_api_reference.py && \
-	myst build --html'
+	cd $(DOCUMENTATION_STAGE_DIR) && $(DOCUMENTATION_PIXI_RUN) python gen_api_reference.py
+	cd $(DOCUMENTATION_STAGE_DIR) && $(DOCUMENTATION_PIXI_RUN) myst build --html
 	# myst bakes the local dev server origin into robots.txt, sitemap.xml, and the page payloads; rewrite it to the published domain
 	grep -rl 'http://localhost:3000' $(DOCUMENTATION_HTML_DIR) | xargs -r sed -i 's|http://localhost:3000|https://$(DOCUMENTATION_HOSTNAME)|g'
 
@@ -896,15 +846,13 @@ documentation-openapi: ## render each bundled openapi spec to html with redocly 
 	done
 	cp -R $(DOCUMENTATION_OPENAPI_DIR) $(DOCUMENTATION_HTML_DIR)/openapi
 
-documentation: openapi ## generate the static documentation (uses docs/environment.yml "myst" conda environment, requires `sliderule` to be built)
+documentation: openapi ## generate the static documentation (uses the docs/pixi.toml environment, requires `sliderule` to be built)
 	make documentation-prep
 	make documentation-build
 	make documentation-openapi
 
 documentation-run: ## locally run the documentation
-	conda run -n myst --no-capture-output \
-	sh -c 'cd $(DOCUMENTATION_HTML_DIR) && \
-	python -m http.server 8000'
+	cd $(DOCUMENTATION_HTML_DIR) && $(DOCUMENTATION_PIXI_RUN) python -m http.server 8000
 
 documentation-live-update: ## update the documentation in the S3 bucket and invalidate the CloudFront cache
 	aws s3 sync $(DOCUMENTATION_HTML_DIR) s3://$(PROJECT_WEBSITE_BUCKET) --delete
@@ -939,10 +887,8 @@ documentation-delete: ## deletes the documentation stack
 release: ## tag and release sliderule; needs RELEASE
 	echo $(RELEASE) > $(ROOT)/version.txt
 	git add $(ROOT)/targets/slideruleearth/docker/sliderule/libdep-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/ams/conda-linux-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/ams/conda-lock.yml
-	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-linux-${ARCH}.lock
-	git add $(ROOT)/targets/slideruleearth/docker/pysr/conda-lock.yml
+	git add $(ROOT)/apps/ams/pixi.lock
+	git add $(ROOT)/apps/pysr/pixi.lock
 	git add $(ROOT)/version.txt
 	git commit -m "Version $(RELEASE)"
 	git tag -a $(RELEASE) -m "Version $(RELEASE)"
@@ -968,6 +914,10 @@ docker-clean: ## clean out old version of docker images; needs VERSION
 	- docker image rm $(CONTAINER_REGISTRY)/monitor-agent:$(VERSION)
 	- docker image rm $(CONTAINER_REGISTRY)/ams:$(VERSION)
 	- docker system prune -f
+
+PIXI_MANIFESTS = $(PYTHON_CLIENT_DIR)/pyproject.toml $(DOCUMENTATION_SOURCE_DIR)/pixi.toml $(wildcard $(ROOT)/apps/*/pixi.toml)
+pixiclean: ## remove the installed pixi environments in the repository (reinstalled from the lock files on next use)
+	for manifest in $(PIXI_MANIFESTS); do pixi clean --manifest-path $$manifest || exit 1; done
 
 distclean: ## fully remove all non-version controlled files and directories
 	- rm -Rf $(BUILD)

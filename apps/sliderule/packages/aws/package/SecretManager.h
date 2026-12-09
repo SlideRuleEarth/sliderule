@@ -44,8 +44,6 @@ class SecretManager
 {
     public:
 
-        static const char* PUBKEYS_SECRET;
-
         static string get(const char* secret_name, const char* key);
         static int luaGet(lua_State* L);
 

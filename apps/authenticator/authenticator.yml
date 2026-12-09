@@ -1,14 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'GitHub OAuth Lambda for SlideRule Login'
+Description: 'OAuth Lambda for SlideRule Login'
 
 Parameters:
   Domain:
     Type: String
-  PublicCluster:
-    Type: String
   AuthenticatorHostname:
-    Type: String
-  GitHubClientSecretName:
     Type: String
   HostedZoneId:
     Type: String
@@ -24,6 +20,9 @@ Parameters:
     Type: String
   LambdaZipFile:
     Type: String
+  HMACSigningKey:
+    Type: String
+    Default: "oauth-hmac-key"
 
 Resources:
   # HMAC Signing Key for OAuth State (CSRF protection)
@@ -31,7 +30,7 @@ Resources:
   HMACSigningKeySecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: !Sub '${Domain}/github-oauth-hmac-key'
+      Name: !Sub '${Domain}/${HMACSigningKey}'
       Description: HMAC signing key for OAuth state parameter (CSRF protection)
       GenerateSecretString:
         PasswordLength: 64
@@ -43,7 +42,7 @@ Resources:
   JWTSigningKey:
     Type: AWS::KMS::Key
     Properties:
-      Description: !Sub 'JWT signing key for SlideRule GitHub OAuth - RS256'
+      Description: !Sub 'JWT signing key for SlideRule OAuth - RS256'
       KeySpec: RSA_2048
       KeyUsage: SIGN_VERIFY
       EnableKeyRotation: false  # Asymmetric keys don't support automatic rotation
@@ -80,9 +79,7 @@ Resources:
                 Action:
                   - secretsmanager:GetSecretValue
                 Resource:
-                  # Reference existing GitHub client secret (created manually)
-                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${GitHubClientSecretName}*'
-                  # HMAC key for OAuth state signing
+                  - !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Domain}/oauth-??????
                   - !Ref HMACSigningKeySecret
         - PolicyName: !Sub "${AWS::StackName}-KMSSigningAccess"
           PolicyDocument:
@@ -118,21 +115,21 @@ Resources:
                   - !Sub "arn:aws:s3:::${ProjectBucket}/${UsersFilename}"
 
   # Lambda Log Group
-  GitHubOAuthLogGroup:
+  OAuthLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-gateway'
       RetentionInDays: 30
 
   # Lambda Function
-  GitHubOAuthLambda:
+  OAuthLambda:
     Type: AWS::Lambda::Function
-    DependsOn: GitHubOAuthLogGroup
+    DependsOn: OAuthLogGroup
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       Description: !Sub 'Login handler for SlideRule'
       Runtime: python3.13
-      Handler: github_oauth.lambda_gateway
+      Handler: main.lambda_gateway
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 30
       MemorySize: 256
@@ -142,10 +139,8 @@ Resources:
       Environment:
         Variables:
           DOMAIN: !Ref Domain
-          PUBLIC_CLUSTER: !Ref PublicCluster
           AUTHENTICATOR_HOSTNAME: !Ref AuthenticatorHostname
-          GITHUB_CLIENT_SECRET_NAME: !Ref GitHubClientSecretName
-          HMAC_SIGNING_KEY_ARN: !Ref HMACSigningKeySecret
+          HMAC_SIGNING_KEY: !Ref HMACSigningKey
           JWT_SIGNING_KEY_ARN: !GetAtt JWTSigningKey.Arn
           TRUSTED_REDIRECT_HOSTS: !Ref TrustedRedirectHosts
           SESSION_TABLE: !Sub '${AWS::StackName}-store'
@@ -173,7 +168,7 @@ Resources:
     Type: AWS::ApiGatewayV2::Api
     Properties:
       Name: !Sub '${AWS::StackName}-gateway'
-      Description: GitHub OAuth API for SlideRule
+      Description: OAuth API for SlideRule
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins: !Ref CorsAllowOrigins
@@ -192,7 +187,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApi
       IntegrationType: AWS_PROXY
-      IntegrationUri: !GetAtt GitHubOAuthLambda.Arn
+      IntegrationUri: !GetAtt OAuthLambda.Arn
       PayloadFormatVersion: '2.0'
 
   ## API Gateway POST Routes
@@ -226,7 +221,7 @@ Resources:
   LambdaApiGatewayPermission:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !Ref GitHubOAuthLambda
+      FunctionName: !Ref OAuthLambda
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*'
@@ -269,7 +264,7 @@ Outputs:
 
   LambdaFunctionArn:
     Description: Lambda function ARN
-    Value: !GetAtt GitHubOAuthLambda.Arn
+    Value: !GetAtt OAuthLambda.Arn
 
   JWTSigningKeyArn:
     Description: KMS Key ARN for JWT signing (RS256) - use GetPublicKey to retrieve the public key for verification

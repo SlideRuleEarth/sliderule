@@ -1,10 +1,12 @@
 get:
   operationId: basicLogin
-  summary: Initiate basic GitHub OAuth 2.0 flow
+  summary: Initiate basic OAuth 2.0 flow
   description: >
     Simple OAuth 2.0 flow for trusted internal services (HAProxy, Grafana).
-    Redirects to GitHub for authentication and returns a JWT in a cookie.
-    Only trusted redirect hosts are allowed.
+    Redirects to the upstream identity provider for authentication and returns a JWT in a cookie.
+    Only trusted redirect hosts are allowed. The login is bound to the browser
+    that starts it: this response sets a short-lived cookie that the callback
+    must receive back, so a callback URL sent to another browser is rejected.
   parameters:
     - name: redirect_uri
       in: query
@@ -15,11 +17,15 @@ get:
       description: Must point to a trusted redirect host.
   responses:
     '302':
-      description: Redirect to GitHub authorization page
+      description: Redirect to authorization page
       headers:
         Location:
           schema:
             type: string
             format: uri
+        Set-Cookie:
+          description: Host-only __Host-sliderule-login cookie binding the login to this browser (expires in 5 minutes).
+          schema:
+            type: string
     '500':
       $ref: '../components/responses/InternalError.yml'

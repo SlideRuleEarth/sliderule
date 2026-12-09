@@ -5,6 +5,6 @@ properties:
   cluster:
     type: string
     pattern: '^[A-Za-z0-9-_]+$'
-    maxLength: 40
+    maxLength: 30
     description: Name of the cluster.
     example: developers

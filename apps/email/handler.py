@@ -12,7 +12,6 @@ from typing import Any, Sequence
 
 USERS_EMAIL         = mail.normalize_address(os.environ.get('USERS_EMAIL'))
 SUPPORT_EMAIL       = mail.normalize_address(os.environ.get('SUPPORT_EMAIL'))
-SUPPORT_EMAILS      = list({e.strip().lower() for e in os.environ.get('SUPPORT_EMAILS').split(",")}) # recipients of support email
 PROJECT_BUCKET      = os.environ.get('PROJECT_BUCKET')
 USERS_FILENAME      = os.environ.get('USERS_FILENAME')
 S3_PREFIX           = os.environ.get('S3_PREFIX')
@@ -39,8 +38,13 @@ UNSUBSCRIBE_FOOTER_HTML = (
 # Cached Objects
 # ###############################
 
+# clients
 s3 = boto3.client("s3")
 ses = boto3.client("sesv2")
+sm = boto3.client('secretsmanager')
+
+# secrets
+_support_emails = None
 
 
 # ###############################
@@ -135,6 +139,17 @@ def get_subscribed_users():
         print(f"Failed to read the user file: {e}")
     return emails
 
+#
+# Get Alert Emails (destination for support emails received)
+#
+def get_support_emails() -> list:
+    global _support_emails
+    if not _support_emails:
+        secret_string = sm.get_secret_value(SecretId="sliderule/secrets")['SecretString']
+        _support_emails = [mail.normalize_address(address) for address in json.loads(secret_string)["support_emails"].split(",")]
+    return _support_emails
+
+
 # ###############################
 # Handle Lambdas
 # ###############################
@@ -146,12 +161,13 @@ def support_email_processor(parsed: mail.ParsedEmail, notification_message_id: s
     """
     Handle a single inbound message end to end.
     """
+
     # build forwarded email to send to developers
     forwarded = mail.build_forward(
         parsed,
         forward_from=SUPPORT_EMAIL,
         forwarded_by=SUPPORT_EMAIL,
-        to_header=", ".join(SUPPORT_EMAILS),
+        to_header=", ".join(get_support_emails()),
     )
 
     # forward email to developers
@@ -159,13 +175,13 @@ def support_email_processor(parsed: mail.ParsedEmail, notification_message_id: s
         sent_id = send_raw_email(
             raw_message=forwarded,
             source=SUPPORT_EMAIL,
-            destinations=SUPPORT_EMAILS,
+            destinations=get_support_emails(),
         )
         log("forwarded", {
             "message_id": notification_message_id,
             "ses_message_id": sent_id,
             "sender": parsed.from_address,
-            "recipients": SUPPORT_EMAILS,
+            "recipients": get_support_emails(),
             "subject": parsed.subject,
             "attachments": parsed.attachment_count
         })
@@ -173,7 +189,7 @@ def support_email_processor(parsed: mail.ParsedEmail, notification_message_id: s
         raise EmailProcessingError("forward failed", {
             "message_id": notification_message_id,
             "sender": parsed.from_address,
-            "recipients": SUPPORT_EMAILS,
+            "recipients": get_support_emails(),
             "subject": parsed.subject,
             "attachments": parsed.attachment_count,
             "exception": f"{e}"
@@ -213,7 +229,7 @@ def users_email_processor(parsed: mail.ParsedEmail, notification_message_id: str
     Authorize the sender and, if permitted, broadcast to subscribers.
     """
     # authorization check (exact, normalized, display-name-insensitive)
-    if parsed.from_address not in SUPPORT_EMAILS:
+    if parsed.from_address not in get_support_emails():
         raise EmailProcessingError("unauthorized sender", {
             "message_id": notification_message_id,
             "sender": parsed.from_address,

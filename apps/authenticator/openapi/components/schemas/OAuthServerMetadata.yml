@@ -3,6 +3,7 @@ properties:
   issuer:
     type: string
     format: uri
+    example: https://login.slideruleearth.io
   authorization_endpoint:
     type: string
     format: uri
@@ -18,7 +19,7 @@ properties:
     type: array
     items:
       type: string
-    example: [sliderule:access, runner:access, provisioner:access, monitor:access]
+    example: [monitor:access, provisioner:access, runner:access, sliderule:access]
   token_endpoint_auth_methods_supported:
     type: array
     items:
@@ -35,13 +36,9 @@ properties:
   jwks_uri:
     type: string
     format: uri
-  id_token_signing_alg_values_supported:
-    type: array
-    items:
-      type: string
-    example: [RS256]
+    example: https://login.slideruleearth.io/.well-known/jwks.json
   grant_types_supported:
     type: array
     items:
       type: string
-    example: [authorization_code, refresh_token]
+    example: [authorization_code]

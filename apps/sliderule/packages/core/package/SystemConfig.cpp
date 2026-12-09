@@ -149,6 +149,7 @@ SystemConfig::SystemConfig(void):
         {"alert_stream",                &alertStream,               "Name of the system alery stream for posting alert messages"},
         {"telemetry_stream",            &telemetryStream,           "Name of the system telemetry stream for posting telemetry messages"},
         {"cluster",                     &cluster,                   "Name of the cluster the server belongs to"},
+        {"service",                     &service,                   "Orchestrator service the node registers to"},
         {"domain",                      &domain,                    "Domain name associated with the intelligent load balancer the server is registered with"},
         {"ams",                         &ams,                       "URL of the Asset Metadata Service application"},
         {"container_registry",          &containerRegistry,         "Name of the Docker container registry used by the SlideRule application"}
@@ -166,6 +167,7 @@ SystemConfig::SystemConfig(void):
     setIfProvided(alertStream, "ALERT_STREAM");
     setIfProvided(telemetryStream, "TELEMETRY_STREAM");
     setIfProvided(cluster, "CLUSTER");
+    setIfProvided(service, "SERVICE");
     setIfProvided(domain, "DOMAIN");
     setIfProvided(ams, "AMS");
     setIfProvided(containerRegistry, "CONTAINER_REGISTRY");

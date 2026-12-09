@@ -1,8 +1,8 @@
 post:
   operationId: patLogin
-  summary: Authenticate with GitHub Personal Access Token
+  summary: Authenticate with Personal Access Token
   description: >
-    Authenticate using a GitHub PAT. The PAT is verified against the GitHub API,
+    Authenticate using a PAT. The PAT is verified against the upstream identity provider's API,
     and if valid, a SlideRule JWT is issued.
   requestBody:
     required: true

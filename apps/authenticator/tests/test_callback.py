@@ -1,7 +1,13 @@
-from github_oauth import lambda_gateway, create_signed_state
-from github_stub import *
+from main import lambda_gateway
+from authenticator import create_signed_state
+from oauth_helpers import *
 from urllib.parse import urlparse, parse_qsl
 import json
+import base64
+import uuid
+import pytest
+
+pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
 
 # #######################
 # Globals
@@ -9,7 +15,7 @@ import json
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -30,7 +36,7 @@ def login():
 
     global register_rsps, redirect_uri, state, code_challenge
 
-    login_rqst = build_query_request('/auth/github/login', {
+    login_rqst = build_query_request('/auth/login', {
         "response_type":            "code",
         "client_id":                register_rsps["client_id"],
         "redirect_uri":             redirect_uri,
@@ -86,7 +92,7 @@ def test_invalid_state():
 def test_invalid_session():
     client_id = "bogus"
     redirect_uri_b64 = base64.urlsafe_b64encode(redirect_uri.encode()).decode()
-    github_state = create_signed_state(f"{client_id}:{redirect_uri_b64}:{state}")
+    github_state = create_signed_state(f"{client_id}:{uuid.uuid4()}:{redirect_uri_b64}:{state}")
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)
@@ -98,7 +104,7 @@ def test_invalid_session():
 def test_invalid_redirect():
     bad_redirect = "bogus"
     redirect_uri_b64 = base64.urlsafe_b64encode(bad_redirect.encode()).decode()
-    github_state = create_signed_state(f"{register_rsps["client_id"]}:{redirect_uri_b64}:{state}")
+    github_state = create_signed_state(f"{register_rsps["client_id"]}:{uuid.uuid4()}:{redirect_uri_b64}:{state}")
     session = login()
     rqst = build_query_request('/auth/github/callback', session | {"state": github_state})
     rsps = lambda_gateway(rqst, None)

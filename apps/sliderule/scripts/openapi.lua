@@ -324,8 +324,8 @@ local function specification_root()
                     "type": "oauth2",
                     "flows": {
                         "authorizationCode": {
-                            "authorizationUrl": "https://login.slideruleearth.io/auth/github/login",
-                            "tokenUrl": "https://login.slideruleearth.io/auth/github/token",
+                            "authorizationUrl": "https://login.slideruleearth.io/auth/login",
+                            "tokenUrl": "https://login.slideruleearth.io/auth/token",
                             "scopes": {
                                 "sliderule:access": "Member role access",
                                 "sliderule:admin": "Developer role access"

@@ -74,6 +74,7 @@ test-docker-run:
 		-e PROJECT_REGION=$(AWS_REGION) \
 		-e ORCHESTRATOR=http://127.0.0.1:8050 \
 		-e CLUSTER=localhost \
+		-e SERVICE=localhost \
 		-e DOMAIN=localhost \
 		-e AMS=http://127.0.0.1:9082 \
 		-e CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \

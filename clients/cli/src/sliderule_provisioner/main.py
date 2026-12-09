@@ -27,6 +27,7 @@ class Tool:
             "current_nodes": response.get("current_nodes"),
             "version": response.get("version"),
             "allow_anonymous": response.get("allow_anonymous"),
+            "is_public": response.get("is_public"),
             "node_capacity": response.get("node_capacity"),
             "spot_capacity": response.get("spot_capacity"),
             "users": response.get("users")
@@ -41,7 +42,7 @@ class Tool:
 
     # Deploy
     def deploy(self):
-        return self.session.provisioner.deploy(allow_anonymous=(self.args.allow_anonymous == "true"), node_capacity=self.args.node_capacity, spot_capacity=self.args.spot_capacity, ttl=self.args.ttl, version=self.args.version)
+        return self.session.provisioner.deploy(allow_anonymous=(self.args.allow_anonymous == "true"), is_public=(self.args.is_public == "true"), node_capacity=self.args.node_capacity, spot_capacity=self.args.spot_capacity, ttl=self.args.ttl, version=self.args.version)
 
     # Extend
     def extend(self):
@@ -111,6 +112,7 @@ def main():
     # deploy
     deploy = subparsers.add_parser("deploy", parents=[common], help="deploy a cluster (stand-alone or as user capacity)")
     deploy.add_argument('--allow_anonymous',type=str,   default="false")
+    deploy.add_argument('--is_public',      type=str,   default="false")
     deploy.add_argument('--node_capacity',  type=int,   default=1)
     deploy.add_argument('--spot_capacity',  type=int,   default=0)
     deploy.add_argument('--ttl',            type=int,   default=60) # 1 hour

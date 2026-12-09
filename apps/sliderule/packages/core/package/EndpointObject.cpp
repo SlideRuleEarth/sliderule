@@ -174,7 +174,7 @@ bool EndpointObject::Request::verifyHdrSignature (const char* account) const
     }
 
     /* get public key */
-    const string openssh_public_key = SecretManager::get(SecretManager::PUBKEYS_SECRET, account);
+    const string openssh_public_key = SecretManager::get("sliderule/pubkeys", account);
     if(openssh_public_key.empty())
     {
         mlog(CRITICAL, "Failed to retrieve public key for %s", account);

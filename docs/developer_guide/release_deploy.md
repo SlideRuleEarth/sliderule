@@ -38,12 +38,20 @@ gh auth login
 nvm use 20
 ```
 
-* Verify the presence of the conda environments needed to run the different pytest suites: `sliderule`, `ams`.
+* Install [pixi](https://pixi.sh), which manages the Python environments used to run the pytest suites and build the documentation.  Each environment is defined by a `pixi.toml` (or `pyproject.toml`) and a checked in `pixi.lock`, and is created automatically the first time a `make` target uses it.
 ```bash
-conda env create -f clients/python/environment.yml # creates sliderule environment
-conda env create -f apps/ams/environment.yml # creates ams environment
-conda env list # lists what conda environments are available
+curl -fsSL https://pixi.sh/install.sh | bash
 ```
+
+| Component | Pixi manifest | Environment |
+|-----------|---------------|-------------|
+| Python client | `clients/python/pyproject.toml` | `dev` |
+| AMS | `apps/ams/pixi.toml` | `default` (`prod` for the container) |
+| Authenticator | `apps/authenticator/pixi.toml` | `default` |
+| Email | `apps/email/pixi.toml` | `default` |
+| Provisioner | `apps/provisioner/pixi.toml` | `default` |
+| Runner | `apps/runner/pixi.toml` | `default` |
+| Documentation | `docs/pixi.toml` | `default` |
 ## Guide
 
 #### (1) Run Local Self-Tests
@@ -60,14 +68,14 @@ make
 make selftest
 ```
 
-* Run the `provisioner` PyTests. The provisioner application has its own set of pytests that run under the `sliderule` conda environment and test the basic functionality and APIs of the *provisioner* lambdas.
+* Run the `provisioner` PyTests. The provisioner application has its own set of pytests that run in the `apps/provisioner` pixi environment and test the basic functionality and APIs of the *provisioner* lambdas.
 
 From `sliderule/targets/slideruleearth`
 ```bash
 make provisioner-test
 ```
 
-* Run the `ams` PyTests. The Asset Metadata Service (AMS) application has its own set of pytests that run under the `ams` conda environment and test the basic functionality and APIs of the *ams* container.
+* Run the `ams` PyTests. The Asset Metadata Service (AMS) application has its own set of pytests that run in the `apps/ams` pixi environment and test the basic functionality and APIs of the *ams* container.
 
 From `sliderule/targets/slideruleearth`
 ```bash
@@ -137,8 +145,7 @@ CLUSTER=developers make nodejs-test
 While the latest private cluster is still deployed, run the benchmarks and baseline scripts against it.  The private cluster should be running 7 nodes.
 From `sliderule/clients/python`
 ```bash
-conda activate sliderule
-pip install .
+pixi shell -e dev
 python utils/benchmarks.py --organization developers
 python utils/baseline.py --organization developers
 ```
@@ -183,8 +190,7 @@ make cluster-deploy-candidate
 
 From `sliderule/clients/python`
 ```bash
-conda activate sliderule
-pip install .
+pixi shell -e dev
 pytest --organization sliderule-<timestamp>
 ```
 
@@ -206,12 +212,6 @@ sliderule-provisioner destroy --cluster sliderule-<old-timestamp>
 #### (6) Update the Documentation
 
 Make sure documentation, examples, and OpenAPI specifications are up to date, and then generate and update the live documentation.
-
-* Update the local `sliderule` conda environment (which will be used to build the Python API reference)
-
-```bash
-make python
-```
 
 * Build and install a local version of the sliderule server (which will be used to build the OpenAPI specification)
 

@@ -1,3 +1,20 @@
+#
+# Build stage: install the locked python environment with pixi
+#
+FROM ghcr.io/prefix-dev/pixi:0.85.0 AS build
+
+# install python dependencies from the checked in lock file
+WORKDIR /app
+COPY pixi.toml pixi.lock ./
+RUN pixi install --locked
+
+# install sliderule client
+COPY python /sliderule-client
+RUN cd /sliderule-client && SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SLIDERULE=0.0.0.0 /app/.pixi/envs/default/bin/pip install .
+
+#
+# Runtime stage
+#
 FROM amazonlinux:2023
 
 # runtime dependencies
@@ -11,22 +28,11 @@ RUN dnf update -y \
     && dnf clean all \
     && rm -rf /var/cache/yum
 
-# install mamba for python based algorithms
-RUN wget -q https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-aarch64.sh \
-    && bash Miniforge3-Linux-aarch64.sh -b
-
-# install python dependencies for python based algorithms
-COPY conda-linux-aarch64.lock .
-RUN /root/miniforge3/bin/mamba create --copy -p /env --file conda-linux-aarch64.lock \
-    && /root/miniforge3/bin/conda clean -afy
-RUN /env/bin/pip install build
-
-# install sliderule client
-COPY python /sliderule-client
-RUN cd /sliderule-client && SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SLIDERULE=0.0.0.0 /env/bin/pip install .
+# python environment (must keep the same path it was installed to)
+COPY --from=build /app/.pixi/envs/default /app/.pixi/envs/default
 
 # install job runner
 COPY job_runner.py /job_runner.py
 
 # entry point
-ENTRYPOINT ["/env/bin/python", "/job_runner.py"]
+ENTRYPOINT ["/app/.pixi/envs/default/bin/python", "/job_runner.py"]

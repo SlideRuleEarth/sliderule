@@ -20,9 +20,7 @@ ENVIRONMENT_VERSION = os.environ['ENVIRONMENT_VERSION']
 PROJECT_PUBLIC_BUCKET = os.environ["PROJECT_PUBLIC_BUCKET"]
 SECRETS_TABLE = os.environ["SECRETS_TABLE"]
 SUPPORT_EMAIL = os.environ['SUPPORT_EMAIL']
-ALERT_EMAIL = os.environ['ALERT_EMAIL']
 IMAGE_TAGS = [tag.strip() for tag in os.environ['IMAGE_TAGS'].split(",")]
-PROTECTED_IMAGE_TAGS = [tag.strip() for tag in os.environ['PROTECTED_IMAGE_TAGS'].split(",")]
 
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 JOB_STATES = ["SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING", "SUCCEEDED", "FAILED"]
@@ -36,6 +34,7 @@ API_CONCURRENCY = 10
 MAX_ARGS_ARRAY_SIZE = 10000
 SECRET_EXPIRATION_HOURS = 72
 
+# clients
 batch = boto3.client("batch")
 ses = boto3.client('ses')
 s3 = boto3.client("s3")
@@ -43,8 +42,9 @@ sm = boto3.client('secretsmanager')
 logs = boto3.client("logs")
 dynamodb = boto3.resource("dynamodb")
 
+# secrets
 _pubkey_cache = {}
-
+_alert_email = None
 
 # ###############################
 # Utilities
@@ -91,11 +91,15 @@ def exception_response(e):
 # Send Email Message
 #
 def send_email(title, message):
+    global _alert_email
     try:
+        if not _alert_email:
+            secret_string = sm.get_secret_value(SecretId="sliderule/secrets")['SecretString']
+            _alert_email = json.loads(secret_string)["alert_email"]
         response = ses.send_email(
             Source = SUPPORT_EMAIL,
             Destination = {
-                "ToAddresses": [ALERT_EMAIL]
+                "ToAddresses": [_alert_email]
             },
             Message = {
                 "Subject": {
@@ -108,7 +112,7 @@ def send_email(title, message):
         if response["ResponseMetadata"]["HTTPStatusCode"] < 200 or response["ResponseMetadata"]["HTTPStatusCode"] >= 300:
             raise RuntimeError(f"Failed to send email: {response}")
     except Exception as e:
-        print(f"Error sending email from {SUPPORT_EMAIL} to {ALERT_EMAIL}: {e}")
+        print(f"Error sending email from {SUPPORT_EMAIL} to {_alert_email}: {e}")
 
 #
 # Verify Signature (on Request)
@@ -127,8 +131,7 @@ def verify_signature(path, body, username, event):
 
         # get public key
         if username not in _pubkey_cache:
-            secret_name = f"{DOMAIN}/pubkeys"
-            secret_string = sm.get_secret_value(SecretId=secret_name)['SecretString']
+            secret_string = sm.get_secret_value(SecretId="sliderule/pubkeys")['SecretString']
             _pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(_pubkey_cache[username].encode("utf-8"))
 
@@ -233,7 +236,7 @@ def describe_jobs(job_ids, username, org_roles):
 #
 # Submit Job
 #
-def submit_handler(body, username, org_roles, secret_values):
+def submit_handler(body, username, secret_values=None):
 
     # initialize response state
     state = {}
@@ -273,8 +276,6 @@ def submit_handler(body, username, org_roles, secret_values):
     image = image.replace(":","-")
     if image not in IMAGE_TAGS:
         raise ValidationError(f"Invalid image provided: {image}")
-    elif ("developer" not in org_roles) and (image in PROTECTED_IMAGE_TAGS):
-        raise ValidationError(f"Insufficient privilege to execute image {image}")
 
     # build unique identifier
     now = datetime.now(timezone.utc).isoformat()
@@ -441,7 +442,7 @@ def report_queue_handler(body, username, org_roles):
     for job in job_list:
         state["report"][job["status"]] += 1
         if verbose:
-            state["jobs"].append({"job_id": job["jobId"], "name": job["jobName"], "index": job["arrayProperties"]["index"], "status": job["status"]})
+            state["jobs"].append({"job_id": job["jobId"], "name": job["jobName"], "index": job.get("arrayProperties",{}).get("index"), "status": job["status"]})
 
     # success
     return json_response(200, state)
@@ -483,6 +484,8 @@ def logs_handler(body, username, org_roles):
 
     # get request parameters
     job_id = body.get("job_id") # string providing the (child) job id
+    if not job_id:
+        raise ValidationError(f"Must supply a job id")
 
     # get job
     jobs = describe_jobs([job_id], username, org_roles)
@@ -548,17 +551,13 @@ def lambda_gateway(event, context):
         if not verify_signature(path, body_raw, username, event):
             return json_response(403, {'error': 'access denied', 'error_description': 'invalid signature'})
 
-        # check organization membership
-        if "member" not in org_roles:
-            return json_response(403, {'error': 'access denied', 'error_description': 'not a member'})
-
         # check for valid queue
         if ("queue" in body) and (body["queue"] not in JOB_QUEUES):
             return json_response(400, {'error': 'invalid request', 'error_description': f'{body["queue"]} not a valid queue'})
 
         # route request
         if path == '/submit': # submits batch runner job
-            return submit_handler(body, username, org_roles, secret_values)
+            return submit_handler(body, username, secret_values)
         elif path == '/report/jobs': # returns status report on batch runner jobs
             return report_jobs_handler(body, username, org_roles)
         elif path == '/report/queue': # returns report on all the jobs submitted

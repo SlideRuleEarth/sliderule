@@ -2,6 +2,7 @@ import os
 import re
 import json
 import base64
+import hashlib
 import gzip
 import socket
 import traceback
@@ -16,6 +17,7 @@ import scheduler
 # Cached Objects
 # ###############################
 
+# clients
 ec2 = boto3.client("ec2")
 s3 = boto3.client("s3")
 cf = boto3.client("cloudformation")
@@ -24,7 +26,9 @@ ses = boto3.client('ses')
 sm = boto3.client('secretsmanager')
 sts = boto3.client("sts")
 
+# secrets
 _pubkey_cache = {}
+_alert_email = None
 
 # ###############################
 # Globals
@@ -42,12 +46,19 @@ ALERT_STREAM = os.environ.get('ALERT_STREAM')
 TELEMETRY_STREAM = os.environ.get('TELEMETRY_STREAM')
 ENVIRONMENT_VERSION = os.environ.get('ENVIRONMENT_VERSION')
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL')
-ALERT_EMAIL = os.environ.get('ALERT_EMAIL')
 FEDERATED_S3_ACCESS_ARN = os.environ.get('FEDERATED_S3_ACCESS_ARN')
 
 SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule','monitor']
 
 MIN_TTL = 15 # minutes, for autoshutdown
+
+# longest rule name is <cluster>-cluster-<16 hex>-shutdown = 30 + 8 + 1 + 16 + 9, exactly EventBridge's 64 character limit
+MAX_CLUSTER_NAME_LENGTH = 30
+
+# request values written into user data scripts must not contain shell metacharacters
+VERSION_PATTERN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}') # docker image tag
+BRANCH_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_./-]{0,99}') # git branch name
+USERNAME_PATTERN = re.compile(r'(github|edl):[A-Za-z0-9._-]{1,64}') # login provider and account name; the user service name in node.sh
 
 # ###############################
 # Utilities
@@ -60,10 +71,17 @@ def valid_cluster_name(cluster):
     if (not isinstance(cluster, str)) or \
        (cluster in SYSTEM_KEYWORDS) or \
        (not re.match(r'^[A-Za-z0-9-_]+$', cluster)) or \
-       (len(cluster) > 40):
+       ('cluster' in cluster) or \
+       (len(cluster) > MAX_CLUSTER_NAME_LENGTH):
         return False
     else:
         return True
+
+#
+# Public clusters are deployed as <PUBLIC_CLUSTER>-<timestamp>
+#
+def is_public_cluster_name(cluster):
+    return isinstance(cluster, str) and bool(PUBLIC_CLUSTER) and cluster.startswith(f'{PUBLIC_CLUSTER}-')
 
 #
 # Convention for deriving stack name from cluster
@@ -77,15 +95,44 @@ def build_cluster_stack_name(cluster):
         raise RuntimeError(f"Invalid cluster name: {cluster}")
 
 #
+# Generate Hash
+#
+def generate_hash(username: str, length=8):
+    """
+    Returns a hex string (2 x length characters) that is valid in stack, rule, and session names;
+    callers must not rely on it being unique (see is_user_asg_owner)
+    """
+    return hashlib.blake2b(username.encode("utf-8"), digest_size=length).hexdigest()
+
+#
 # Convention for deriving user asg stack name from cluster stack name
 #
 def build_user_asg_stack_name(cluster_stack_name, username):
-    if not isinstance(cluster_stack_name, str):
+    if not isinstance(cluster_stack_name, str) or not isinstance(username, str):
         return None
-    elif valid_cluster_name(cluster_stack_name):
-        return f'{cluster_stack_name}-{username}'
+    elif cluster_stack_name.endswith('-cluster') and valid_cluster_name(cluster_stack_name.removesuffix('-cluster')):
+        return f'{cluster_stack_name}-{generate_hash(username)}'
     else:
         raise RuntimeError(f"Invalid cluster stack name: {cluster_stack_name}")
+
+#
+# Confirm a user asg stack belongs to the user
+#
+def is_user_asg_owner(cluster, username):
+    """
+    Returns true unless an existing user asg stack for this cluster and username was created for someone else;
+    stack names come from a hash of the username, so two usernames could share one, but never a stack
+    """
+    stack_name = build_user_asg_stack_name(build_cluster_stack_name(cluster), username)
+    if stack_name is None:
+        return True # no stack to protect (the handler rejects the request)
+    try:
+        stack = get_stack_description(stack_name)
+    except botocore.exceptions.ClientError as e:
+        if "does not exist" in str(e):
+            return True # no stack yet (e.g. a deploy)
+        raise
+    return get_stack_parameter(stack, "Username") == username
 
 #
 # Get tags for EC2 instances
@@ -161,11 +208,14 @@ def get_stack_resources(stack_name):
 #
 # Get user asg stacks for parent cluster stack
 #
-def get_cluster_stack_names(cluster_stack_name):
+def get_cluster_stacks(cluster_stack_name):
+    """
+    Returns the descriptions of the cluster stack and its user asg stacks
+    """
     try:
         paginator = cf.get_paginator('describe_stacks')
         return [
-            stack['StackName'] for page in paginator.paginate()
+            stack for page in paginator.paginate()
             for stack in page['Stacks']
             if stack['StackName'].startswith(f"{cluster_stack_name}")
             and stack['StackStatus'] not in ('DELETE_COMPLETE', 'DELETE_IN_PROGRESS')
@@ -173,6 +223,18 @@ def get_cluster_stack_names(cluster_stack_name):
     except Exception as e:
         print(f"Failed to get user asg stacks: {e}")
         return []
+
+#
+# Get list of stacks associated with a cluster
+#
+def get_cluster_stack_names(cluster_stack_name):
+    return [stack['StackName'] for stack in get_cluster_stacks(cluster_stack_name)]
+
+#
+# Get the value a stack was created with for a parameter (None if it has no such parameter)
+#
+def get_stack_parameter(stack, key):
+    return next((p["ParameterValue"] for p in stack.get("Parameters", []) if p["ParameterKey"] == key), None)
 
 #
 # Custom parsing code for API Gateway arrays
@@ -223,10 +285,14 @@ def exception_reponse(e):
 # Send Email Message
 #
 def send_email(title, message):
+    global _alert_email
+    if not _alert_email:
+        secret_string = sm.get_secret_value(SecretId="sliderule/secrets")['SecretString']
+        _alert_email = json.loads(secret_string)["alert_email"]
     response = ses.send_email(
         Source = SUPPORT_EMAIL,
         Destination = {
-            "ToAddresses": [ALERT_EMAIL]
+            "ToAddresses": [_alert_email]
         },
         Message = {
             "Subject": {
@@ -239,7 +305,7 @@ def send_email(title, message):
     if response["ResponseMetadata"]["HTTPStatusCode"] >= 200 and response["ResponseMetadata"]["HTTPStatusCode"] < 300:
         return True
     else:
-        print(f"Error sending email from {SUPPORT_EMAIL} to {ALERT_EMAIL}: {response}")
+        print(f"Error sending email from {SUPPORT_EMAIL} to {_alert_email}: {response}")
         return False
 
 #
@@ -252,6 +318,7 @@ def populate_user_data(script, rqst, service, parms=None):
     content = Template(open(script).read()).safe_substitute(os.environ | {
         "VERSION": rqst["version"],
         "ALLOW_ANONYMOUS": json.dumps(rqst["allow_anonymous"]),
+        "IS_PUBLIC": json.dumps(rqst["is_public"]),
         "CLUSTER": rqst["cluster"],
         "SERVICE": service,
         **( parms if isinstance(parms, dict) else {} )
@@ -282,8 +349,7 @@ def verify_signature(path, body, username, event):
 
         # get public key
         if username not in _pubkey_cache:
-            secret_name = f"{DOMAIN}/pubkeys"
-            secret_string = sm.get_secret_value(SecretId=secret_name)['SecretString']
+            secret_string = sm.get_secret_value(SecretId=f"sliderule/pubkeys")['SecretString']
             _pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(_pubkey_cache[username].encode("utf-8"))
 
@@ -320,6 +386,7 @@ def get_user_info(claims):
     username = claims.get('sub', '<anonymous>')
     max_nodes = int(claims.get('max_nodes', 0))
     max_ttl = int(claims.get('max_ttl', 0))
+    max_spot_price = float(claims.get('max_spot_price', 0.0))
     org_roles = parse_claim_array(claims.get('org_roles', "[]"))
     audiences = parse_claim_array(claims.get('aud', "[]"))
     deployable_clusters = {audience for audience in audiences if (valid_cluster_name(audience) or audience == '*')}
@@ -330,7 +397,8 @@ def get_user_info(claims):
         'knownClusters': list(known_clusters),
         'deployableClusters': list(deployable_clusters),
         'maxNodes': max_nodes,
-        'maxTTL': max_ttl
+        'maxTTL': max_ttl,
+        'maxSpotPrice': max_spot_price
     }
 
 #
@@ -349,6 +417,11 @@ def validate_request(event, info):
         body = {}
     print(f'Received request: {path} {body}') # diagnostic
 
+    # check username (written into the user data scripts as the user service name)
+    if not isinstance(info["username"], str) or not USERNAME_PATTERN.fullmatch(info["username"]):
+        print(f'Access denied to {info["username"]}, invalid username')
+        return None
+
     # check signature (for developers only)
     if ("developer" in info["orgRoles"]) or ('*' in info["deployableClusters"]):
         if not verify_signature(path, body_raw, info["username"], event):
@@ -357,7 +430,7 @@ def validate_request(event, info):
     # get public cluster (only for user services)
     public_cluster_name = None
     path_components = path.split("/")
-    if (len(path_components) >= 3) and (path_components[-1] == info["username"]):
+    if (len(path_components) >= 3) and (path_components[-1] == "user"):
         public_ip = socket.gethostbyname(f"{PUBLIC_CLUSTER}.{DOMAIN}")
         public_cluster_ilb_name = get_instance_by_ip(f"{PUBLIC_CLUSTER}-*-ilb", public_ip)
         if public_cluster_ilb_name:
@@ -370,6 +443,9 @@ def validate_request(event, info):
     if cluster:
         if cluster == PUBLIC_CLUSTER:
             cluster = public_cluster_name # only set if user service requested
+        elif is_public_cluster_name(cluster) and ('*' not in info["deployableClusters"]): # older tokens carry the public cluster in their audience, but only developers manage it
+            print(f'Access denied to {info["username"]}, {cluster} is a public cluster')
+            return None
         elif (cluster not in info["deployableClusters"]) and ('*' not in info["deployableClusters"]):
             print(f'Access denied to {info["username"]}, {cluster} not in allowed clusters: {info["deployableClusters"]}')
             return None
@@ -386,11 +462,35 @@ def validate_request(event, info):
             print(f'Access denied to {info["username"]}, node capacity: {node_capacity}, spot capacity: {spot_capacity}, max nodes: {info["maxNodes"]}')
             return None
 
+    # check values written into the user data scripts
+    allow_anonymous = body.get("allow_anonymous", False)
+    if not isinstance(allow_anonymous, bool):
+        print(f'Access denied to {info["username"]}, invalid allow_anonymous: {allow_anonymous}')
+        return None
+    is_public = body.get("is_public", False)
+    if not isinstance(is_public, bool):
+        print(f'Access denied to {info["username"]}, invalid is_public: {is_public}')
+        return None
+    version = body.get("version", "latest")
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+        print(f'Access denied to {info["username"]}, invalid version: {version}')
+        return None
+    branch = body.get("branch", "main")
+    if not isinstance(branch, str) or not BRANCH_PATTERN.fullmatch(branch) or ('..' in branch):
+        print(f'Access denied to {info["username"]}, invalid branch: {branch}')
+        return None
+
     # check ttl
     ttl = body.get("ttl")
     if ttl and ((int(ttl) > info["maxTTL"]) or (int(ttl) < MIN_TTL)):
         print(f'Access denied to {info["username"]}, invalid ttl: {ttl}')
         return None
+
+    # path based checks
+    if path.startswith("/deploy"):
+        if not ttl or not node_capacity:
+            print(f'Deployments require ttl ({ttl}) and node_capacity ({node_capacity}) to be supplied')
+            return None
 
     # build and return request info
     return {
@@ -401,9 +501,11 @@ def validate_request(event, info):
         "node_capacity": node_capacity,
         "spot_capacity": spot_capacity,
         "ttl": ttl,
-        "allow_anonymous": body.get("allow_anonymous", False),
-        "version": body.get("version", "latest"),
-        'branch': body.get("branch", "main")
+        "max_spot_price": info["maxSpotPrice"],
+        "allow_anonymous": allow_anonymous,
+        "is_public": is_public,
+        "version": version,
+        'branch': branch
     }
 
 # ###############################
@@ -438,6 +540,7 @@ def deploy_handler(rqst, kind):
         state["parms"] = [
             {"ParameterKey": "Version", "ParameterValue": rqst["version"]},
             {"ParameterKey": "AllowAnonymous", "ParameterValue": json.dumps(rqst["allow_anonymous"])},
+            {"ParameterKey": "IsPublic", "ParameterValue": json.dumps(rqst["is_public"])},
             {"ParameterKey": "Domain", "ParameterValue": DOMAIN},
             {"ParameterKey": "Cluster", "ParameterValue": rqst["cluster"]},
             {"ParameterKey": "ProjectBucket", "ParameterValue": PROJECT_BUCKET},
@@ -445,8 +548,9 @@ def deploy_handler(rqst, kind):
             {"ParameterKey": "DestroyLambdaArn", "ParameterValue": destroy_lambda_arn},
             {"ParameterKey": "ScheduleLambdaArn", "ParameterValue": schedule_lambda_arn},
             {"ParameterKey": "NodeCapacity", "ParameterValue": str(rqst["node_capacity"])},
-            {"ParameterKey": "SpotNodeCapacity", "ParameterValue": str(rqst["spot_capacity"])},
+            {"ParameterKey": "SpotCapacity", "ParameterValue": str(rqst["spot_capacity"])},
             {"ParameterKey": "TTL", "ParameterValue": str(rqst["ttl"])},
+            {"ParameterKey": "MaxSpotPrice", "ParameterValue": str(rqst["max_spot_price"])},
             {"ParameterKey": "AlertStream", "ParameterValue": ALERT_STREAM},
             {"ParameterKey": "TelemetryStream", "ParameterValue": TELEMETRY_STREAM},
             {"ParameterKey": "IlbUserData", "ParameterValue": ilb_user_data},
@@ -521,9 +625,9 @@ def extend_handler(rqst, kind):
     # get rule name
     cluster_stack_name = build_cluster_stack_name(rqst["cluster"])
     if kind == 'cluster':
-        rule_name = f'{cluster_stack_name}-shutdown'
+        rule_name = scheduler.build_rule_name(cluster_stack_name)
     elif kind == 'user':
-        rule_name = f'{build_user_asg_stack_name(cluster_stack_name, rqst["username"])}-shutdown'
+        rule_name = scheduler.build_rule_name(build_user_asg_stack_name(cluster_stack_name, rqst["username"]))
 
     # calculate new shutdown time
     new_shutdown_time = datetime.now(timezone.utc) + timedelta(minutes=rqst["ttl"])
@@ -564,7 +668,7 @@ def lambda_destroy(event, context):
             info = state[stack_name]
 
             # delete eventbridge target and rule
-            rule_name = f'{stack_name}-shutdown'
+            rule_name = scheduler.build_rule_name(stack_name)
             print(f'Delete initiated for {rule_name}')
             try:
                 ev.remove_targets(Rule=rule_name, Ids=["1"])
@@ -627,6 +731,8 @@ def status_handler(rqst, kind):
                     state["version"] = tag["Value"]
                 if tag["Key"] == "AllowAnonymous":
                     state["allow_anonymous"] = tag["Value"]
+                if tag["Key"] == "IsPublic":
+                    state["is_public"] = tag["Value"]
                 if tag["Key"] == "NodeCapacity":
                     state["node_capacity"] = tag["Value"]
                 if tag["Key"] == "SpotCapacity":
@@ -701,15 +807,12 @@ def report_clusters_handler(cluster):
             details = status_handler({"cluster": cluster_name}, 'cluster')
             if details["statusCode"] == 200:
                 status = json.loads(details["body"])
-                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "node_capacity", "spot_capacity"] }
+                report[cluster_name] = { k: status.get(k) for k in ["auto_shutdown", "current_nodes", "version", "allow_anonymous", "is_public", "node_capacity", "spot_capacity"] }
                 # get asgs for cluster and status them
                 report[cluster_name]["users"] = {}
-                asg_stack_names = get_cluster_stack_names(build_cluster_stack_name(cluster_name))
-                for asg_stack_name in asg_stack_names:
-                    stack_name_components = asg_stack_name.split("-")
-                    kind = stack_name_components[-1]
-                    if kind == 'asg':
-                        username = stack_name_components[-2]
+                for stack in get_cluster_stacks(build_cluster_stack_name(cluster_name)):
+                    username = get_stack_parameter(stack, "Username") # only user asg stacks have a Username parameter
+                    if username:
                         details = status_handler({"cluster": cluster_name, "username": username}, 'user')
                         if details["statusCode"] == 200:
                             status = json.loads(details["body"])
@@ -725,10 +828,11 @@ def report_tests_handler(rqst):
 
     # get test summary
     summary_file = f"{rqst['branch']}-summary.json"
-    s3.download_file(Bucket=PROJECT_BUCKET, Key=f"testrunner/{summary_file}", Filename=f"/tmp/{summary_file}")
+    local_file = summary_file.replace("/", "-")
+    s3.download_file(Bucket=PROJECT_BUCKET, Key=f"testrunner/{summary_file}", Filename=f"/tmp/{local_file}")
 
     # read test summary
-    with open(f"/tmp/{summary_file}", "r") as file:
+    with open(f"/tmp/{local_file}", "r") as file:
         report = json.loads(file.read())
 
     # return success
@@ -816,7 +920,7 @@ def lambda_s3access(event, context):
         # get temporary credentials
         credentials = sts.assume_role(
             RoleArn=FEDERATED_S3_ACCESS_ARN,
-            RoleSessionName=f's3access-{username}',
+            RoleSessionName=f's3access-{generate_hash(username)}',
             Policy=json.dumps(policy),
             DurationSeconds=3600 # hardcoded to maximum allowed
         )["Credentials"]
@@ -853,37 +957,40 @@ def lambda_gateway(event, context):
         if rqst == None: # check request
             return json_response(403, {'error': 'internal validation error'})
 
+        elif rqst["path"].endswith('/user') and not is_user_asg_owner(rqst["cluster"], rqst["username"]): # check user capacity belongs to the requester
+            return json_response(403, {'error': 'user capacity belongs to another user'})
+
         elif rqst["path"] == '/info': # only uses info, but still requires validated rqst
             return json_response(200, info)
 
         elif rqst["path"] == '/deploy': # deploys a cluster
             return deploy_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/deploy/{rqst["username"]}': # deploys a user asg connected to a cluster
+        elif rqst["path"] == f'/deploy/user': # deploys a user asg connected to a cluster
             return deploy_handler(rqst, 'user')
 
         elif rqst["path"] == '/extend': # extends the TTL of a cluster
             return extend_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/extend/{rqst["username"]}': # extends the TTL of a user asg connected to a cluster
+        elif rqst["path"] == f'/extend/user': # extends the TTL of a user asg connected to a cluster
             return extend_handler(rqst, 'user')
 
         elif rqst["path"] == '/destroy': # destroys a cluster
             return lambda_destroy(rqst, None)
 
-        elif rqst["path"] == f'/destroy/{rqst["username"]}': # destroys a user asg connected to a cluster
+        elif rqst["path"] == f'/destroy/user': # destroys a user asg connected to a cluster
             return lambda_destroy(rqst | {"stack_name": build_user_asg_stack_name(build_cluster_stack_name(rqst["cluster"]), rqst["username"])}, None)
 
         elif rqst["path"] == '/status': # returns deployment status of a cluster
             return status_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/status/{rqst["username"]}': # returns deployment status of a user asg connected to a cluster
+        elif rqst["path"] == f'/status/user': # returns deployment status of a user asg connected to a cluster
             return status_handler(rqst, 'user')
 
         elif rqst["path"] == '/events': # returns cloudformation stack events for a cluster deployment
             return events_handler(rqst, 'cluster')
 
-        elif rqst["path"] == f'/events/{rqst["username"]}': # returns cloudformation stack events for a user asg connected to a cluster deployment
+        elif rqst["path"] == f'/events/user': # returns cloudformation stack events for a user asg connected to a cluster deployment
             return events_handler(rqst, 'user')
 
         elif rqst["member"]: # member only APIs

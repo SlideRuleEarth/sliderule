@@ -52,7 +52,7 @@ Walkthrough what SlideRule can do.
 
 ## Contacting Us
 
-SlideRule is openly developed on GitHub at <https://github.com/SlideRuleEarth>.  We welcome all feedback and contributions!  To reach us directly, feel free to email us at support@mail.slideruleearth.io
+SlideRule is openly developed on GitHub at <https://github.com/SlideRuleEarth>.  We welcome all feedback and contributions!  To reach us directly, feel free to email us at support@slideruleearth.io
 
 ## Project Information
 

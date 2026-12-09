@@ -49,7 +49,6 @@
  * STATIC DATA
  ******************************************************************************/
 
-const char* SecretManager::PUBKEYS_SECRET = "pubkeys";
 Mutex SecretManager::secretCacheMutex;
 Dictionary<string> SecretManager::secretCache;
 

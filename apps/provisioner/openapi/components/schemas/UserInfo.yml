@@ -2,7 +2,7 @@ type: object
 properties:
   username:
     type: string
-    description: GitHub username from JWT sub claim.
+    description: Username from JWT sub claim.
   orgRoles:
     type: array
     items:

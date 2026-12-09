@@ -16,8 +16,7 @@ def verify_signature(username, domain, path, body, timestamp, signature_b64):
 
         # get public key
         sm = boto3.client('secretsmanager')
-        secret_name = f"{domain}/pubkeys"
-        secret_string = sm.get_secret_value(SecretId=secret_name)['SecretString']
+        secret_string = sm.get_secret_value(SecretId="sliderule/pubkeys")['SecretString']
         pubkey_cache = json.loads(secret_string)
         public_key = load_ssh_public_key(pubkey_cache[username].encode("utf-8"))
 
@@ -70,4 +69,3 @@ def test_key_signing(domain, organization, username):
     rsps = session.source(api, body, sign=False, headers=headers)
     assert rsps == "Hello World".encode("ascii")
     assert verify_signature(username, domain, path, body, headers["x-sliderule-timestamp"], headers["x-sliderule-signature"])
-

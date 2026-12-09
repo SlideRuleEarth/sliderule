@@ -3,7 +3,7 @@ get:
   summary: OAuth 2.1 Authorization endpoint
   description: >
     Initiates the authorization code flow with PKCE. Validates the client session,
-    stores the code challenge, and redirects the user to GitHub for authentication.
+    stores the code challenge, and redirects the user to upstream identity provider for authentication.
   parameters:
     - name: response_type
       in: query
@@ -59,7 +59,7 @@ get:
       description: Optional resource indicator (RFC 8707). Must be https and under the service domain.
   responses:
     '302':
-      description: Redirect to GitHub authorization page
+      description: Redirect to upstream identity provider's authorization page
       headers:
         Location:
           schema:

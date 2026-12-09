@@ -41,7 +41,6 @@ Resources:
   UserLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
-      LaunchTemplateName: !Sub "${Cluster}-lt-${Username}"
       LaunchTemplateData:
         ImageId: !Sub '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
         InstanceType: m9g.2xlarge
@@ -62,7 +61,6 @@ Resources:
   UserAutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
     Properties:
-      AutoScalingGroupName: !Sub "${Cluster}-asg-${Username}"
       MinSize: !Ref NodeCapacity
       MaxSize: !Ref NodeCapacity
       DesiredCapacity: !Ref NodeCapacity
@@ -81,7 +79,6 @@ Resources:
     Type: AWS::AutoScaling::AutoScalingGroup
     Condition: HasSpotCapacity
     Properties:
-      AutoScalingGroupName: !Sub "${Cluster}-spot-asg-${Username}"
       # best-effort spot nodes spread across all availability zones; MinSize is 0
       # so stack creation doesn't fail when no spot capacity is available; there
       # is no SpotMaxPrice (capped at the on-demand price) and no capacity

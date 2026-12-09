@@ -1,17 +1,18 @@
 get:
   operationId: callback
-  summary: OAuth callback from GitHub
+  summary: OAuth callback
   description: >
-    Handles the redirect from GitHub after user authorization. Validates the
-    HMAC-signed state parameter (CSRF protection), generates an authorization code,
-    and redirects back to the client's redirect_uri with the code and state.
+    Handles the redirect from the upstream identity provider (GitHub or Earthdata Login)
+    after user authorization. Validates the HMAC-signed state parameter (CSRF protection),
+    generates an authorization code, and redirects back to the client's redirect_uri
+    with the code and state.
   parameters:
     - name: code
       in: query
       required: true
       schema:
         type: string
-      description: Authorization code from GitHub.
+      description: Authorization code issued by the upstream authorization server.
     - name: state
       in: query
       required: true

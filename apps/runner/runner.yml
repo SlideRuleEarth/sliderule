@@ -34,8 +34,6 @@ Parameters:
     Type: String
   SupportEmail:
     Type: String
-  AlertEmail:
-    Type: String
   LambdaZipFile:
     Type: String
 
@@ -261,7 +259,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - secretsmanager:GetSecretValue
-                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Domain}/*
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:sliderule/*
 
   # PySR Job Role (runs user supplied code)
   PySRJobRole:
@@ -295,7 +293,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: ["dynamodb:GetItem"]
-                Resource: !GetAtt OauthStore.Arn
+                Resource: !GetAtt SecretsStore.Arn
 
   # ECS Instance Profile
   InstanceProfile:
@@ -558,7 +556,7 @@ Resources:
               - Name: PROJECT_PUBLIC_BUCKET
                 Value: !Sub ${ProjectPublicBucket}
               - Name: SECRETS_TABLE
-                Value: !Ref OauthStore
+                Value: !Ref SecretsStore
               - Name: DOMAIN
                 Value: !Sub ${Domain}
             Volumes:
@@ -609,18 +607,16 @@ Resources:
           DOMAIN: !Ref Domain
           STACK_NAME: !Ref AWS::StackName
           ENVIRONMENT_VERSION: !Ref EnvironmentVersion
-          SECRETS_TABLE: !Ref OauthStore
+          SECRETS_TABLE: !Ref SecretsStore
           PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
           SUPPORT_EMAIL: !Ref SupportEmail
-          ALERT_EMAIL: !Ref AlertEmail
-          PROTECTED_IMAGE_TAGS: !Join [",", !Ref SlideRuleRunnerImages]
           IMAGE_TAGS: !Join
             - ","
             - - !Join [",", !Ref SlideRuleRunnerImages]
               - !Join [",", !Ref PySRRunnerImages]
 
   # DynamoDB Table
-  OauthStore:
+  SecretsStore:
     Type: AWS::DynamoDB::Table
     Properties:
       TableName: !Sub '${AWS::StackName}-job-secrets'
@@ -711,10 +707,6 @@ Resources:
                 Resource:
                   - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${Domain}
                   - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SupportEmail}
-                Condition:
-                  ForAllValues:StringEquals:
-                    ses:Recipients:
-                      - !Sub ${AlertEmail}
         - PolicyName: !Sub "${AWS::StackName}-secret-access"
           PolicyDocument:
             Version: "2012-10-17"
@@ -722,7 +714,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - secretsmanager:GetSecretValue
-                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Domain}/pubkeys*
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:sliderule/*
         - PolicyName: !Sub "${AWS::StackName}-dynamodb-access"
           PolicyDocument:
             Version: "2012-10-17"
@@ -730,7 +722,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - dynamodb:PutItem
-                Resource: !GetAtt OauthStore.Arn
+                Resource: !GetAtt SecretsStore.Arn
         - PolicyName: !Sub "${AWS::StackName}-logs-access"
           PolicyDocument:
             Version: "2012-10-17"

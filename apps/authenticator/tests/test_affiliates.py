@@ -1,7 +1,12 @@
-from github_oauth import lambda_gateway
-from github_stub import *
+from main import lambda_gateway
+from oauth_helpers import *
+from conftest import AFFILIATE_LOGIN
 from urllib.parse import urlparse, parse_qsl
 import json
+import base64
+import pytest
+
+pytestmark = pytest.mark.usefixtures("fake_github") # GitHub is faked by the fake_github fixture in conftest.py
 
 # #######################
 # Globals
@@ -9,7 +14,7 @@ import json
 
 redirect_uri = "https://localhost/myapp"
 
-register_rqst = build_body_request('/auth/github/register', {
+register_rqst = build_body_request('/auth/register', {
     "redirect_uris": [redirect_uri],
     "client_name": 'Unknown Client',
     "grant_types": ['authorization_code'],
@@ -30,7 +35,7 @@ def login():
 
     global register_rsps, redirect_uri, state, code_challenge
 
-    login_rqst = build_query_request('/auth/github/login', {
+    login_rqst = build_query_request('/auth/login', {
         "response_type":            "code",
         "client_id":                register_rsps["client_id"],
         "redirect_uri":             redirect_uri,
@@ -68,11 +73,10 @@ def login():
 #
 # Test Nominal
 #
-def test_nominal(username):
-    with open("/tmp/authenticator-pytest-username.txt", "w") as file:
-        username = file.write(f"{username}")
+def test_nominal(fake_github):
+    fake_github.login = AFFILIATE_LOGIN # the GitHub account conftest.py's users file makes an affiliate
     session = login()
-    rqst = build_query_request('/auth/github/token', session)
+    rqst = build_form_request('/auth/token', session)
     rsps = lambda_gateway(rqst, None)
     token_parms = json.loads(rsps['body'])
     def decode_part(part):
@@ -82,7 +86,7 @@ def test_nominal(username):
     print("Info:", token_parms)
     print("Header:", decode_part(header_b64))
     print("Claims:", decode_part(payload_b64))
-    assert rsps['statusCode'] == 200, "make sure to run stub server"
+    assert rsps['statusCode'] == 200
     assert "access_token" in token_parms
     assert len(token_parms["access_token"]) > 0
     assert "token_type" in token_parms

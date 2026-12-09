@@ -37,8 +37,6 @@ Parameters:
     Type: String
   SupportEmail:
     Type: String
-  AlertEmail:
-    Type: String
   LambdaZipFile:
     Type: String
 
@@ -142,7 +140,6 @@ Resources:
           ALERT_STREAM: !Ref AlertStream
           TELEMETRY_STREAM: !Ref TelemetryStream
           SUPPORT_EMAIL: !Ref SupportEmail
-          ALERT_EMAIL: !Ref AlertEmail
 
   # S3 Access Lambda Function
   S3AccessLambda:
@@ -254,10 +251,6 @@ Resources:
                 Resource:
                   - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${Domain}
                   - !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SupportEmail}
-                Condition:
-                  ForAllValues:StringEquals:
-                    ses:Recipients:
-                      - !Sub ${AlertEmail}
         - PolicyName: !Sub "${AWS::StackName}-secret-access"
           PolicyDocument:
             Version: "2012-10-17"
@@ -265,7 +258,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - secretsmanager:GetSecretValue
-                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Domain}/*
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:sliderule/*
 
   ## S3 Access Lambda IAM Role
   S3AccessRole:

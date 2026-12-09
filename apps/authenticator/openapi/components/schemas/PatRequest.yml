@@ -4,4 +4,4 @@ required:
 properties:
   pat:
     type: string
-    description: GitHub Personal Access Token with read:org scope.
+    description: Personal Access Token with read:org scope.

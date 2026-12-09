@@ -5,7 +5,7 @@ info:
   description: >
     OAuth 2.1 Authorization Server for SlideRule. Supports authorization code flow
     with PKCE (for web clients), device flow (for CLI/Python clients), and PAT-based
-    login. Acts as an intermediary to GitHub OAuth while issuing its own JWTs.
+    login. Acts as a broker to upstream OAuth identity providers (GitHub, Earthdata Login) while issuing its own JWTs.
   version: ${VERSION}
   license:
     name: BSD 3-Clause
@@ -18,13 +18,15 @@ servers:
 security: []
 
 paths:
-  /auth/github/register:
+  /auth/register:
     $ref: 'paths/register.yml'
-  /auth/github/login:
+  /auth/login:
     $ref: 'paths/login.yml'
   /auth/github/callback:
     $ref: 'paths/callback.yml'
-  /auth/github/token:
+  /auth/edl/callback:
+    $ref: 'paths/callback.yml'
+  /auth/token:
     $ref: 'paths/token.yml'
   /auth/github/device:
     $ref: 'paths/device.yml'
@@ -32,7 +34,11 @@ paths:
     $ref: 'paths/device_poll.yml'
   /auth/github/pat:
     $ref: 'paths/pat.yml'
+  /auth/edl/pat:
+    $ref: 'paths/pat.yml'
   /auth/github/basic/login:
+    $ref: 'paths/basic_login.yml'
+  /auth/edl/basic/login:
     $ref: 'paths/basic_login.yml'
   /auth/refresh:
     $ref: 'paths/refresh.yml'
@@ -44,5 +50,3 @@ paths:
     $ref: 'paths/openid_configuration.yml'
   /.well-known/oauth-authorization-server:
     $ref: 'paths/oauth_authorization_server.yml'
-
-
