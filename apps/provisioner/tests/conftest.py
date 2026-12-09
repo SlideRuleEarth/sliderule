@@ -66,6 +66,10 @@ def pytest_configure(config):
     public_key = key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
     boto3.client("secretsmanager").create_secret(Name="sliderule/pubkeys", SecretString=json.dumps({DEVELOPER: public_key}))
 
+    # sliderule secrets
+    sliderule_secrets = {"alert_email": "fake@fake.com"}
+    boto3.client("secretsmanager").create_secret(Name="sliderule/secrets", SecretString=json.dumps(sliderule_secrets))
+
     # the provisioner emails from SUPPORT_EMAIL, which SES only allows once verified
     boto3.client("ses").verify_email_identity(EmailAddress=os.environ["SUPPORT_EMAIL"])
 

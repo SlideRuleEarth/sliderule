@@ -18,7 +18,6 @@ import requests
 # Globals
 # #######################
 
-EDL_CLIENT = {"id": "edl-client-id", "secret": "edl-client-password"}
 CALLBACK = "https://login.slideruleearth.io/auth/edl/callback"
 
 # #######################
@@ -27,10 +26,8 @@ CALLBACK = "https://login.slideruleearth.io/auth/edl/callback"
 
 @pytest.fixture(autouse=True)
 def edl_config(monkeypatch):
-    monkeypatch.setattr(edl_oauth, "EDL_CLIENT_SECRET_NAME", "test/edl-client")
     monkeypatch.setattr(edl_oauth, "EDL_URL", "https://urs.earthdata.nasa.gov")
     monkeypatch.setattr(authenticator, "AUTHENTICATOR_HOSTNAME", "login.slideruleearth.io")
-    monkeypatch.setattr(authenticator, "get_secret", lambda name, as_json=True: {"test/edl-client": EDL_CLIENT}[name])
 
 def edl_response(monkeypatch, status, body):
     """
@@ -58,7 +55,7 @@ def test_auth_url():
     assert rsps["statusCode"] == 302
     location = urlparse(rsps["headers"]["Location"])
     assert f"{location.scheme}://{location.netloc}{location.path}" == "https://urs.earthdata.nasa.gov/oauth/authorize"
-    assert dict(parse_qsl(location.query)) == {"client_id": "edl-client-id", "response_type": "code", "redirect_uri": CALLBACK, "state": "signed-state"}
+    assert dict(parse_qsl(location.query)) == {"client_id": "test-edl-client-id", "response_type": "code", "redirect_uri": CALLBACK, "state": "signed-state"}
 
 # step 8 - token request
 def test_exchange_code_for_token(monkeypatch):
@@ -66,7 +63,7 @@ def test_exchange_code_for_token(monkeypatch):
     assert EDLAuthProvider.exchange_code_for_token("edl-code") == "edl-access-token"
     args, kwargs = post.call_args
     assert args[0] == "https://urs.earthdata.nasa.gov/oauth/token"
-    assert kwargs["auth"] == ("edl-client-id", "edl-client-password") # HTTP Basic, i.e. "Basic base64(uid:password)"
+    assert kwargs["auth"] == ("test-edl-client-id", "test-edl-client-password") # HTTP Basic, i.e. "Basic base64(uid:password)"
     assert kwargs["data"] == {"grant_type": "authorization_code", "code": "edl-code", "redirect_uri": CALLBACK}
 
 def test_basic_auth_header_matches_edl_documentation():
@@ -106,7 +103,7 @@ def test_get_user(monkeypatch, authorization):
     assert EDLAuthProvider.get_user(authorization) == "edl:edl_user" # prefixed, so EDL and GitHub accounts can never share a name
     args, kwargs = post.call_args
     assert args[0] == "https://urs.earthdata.nasa.gov/oauth/tokens/user"
-    assert kwargs["data"] == {"token": "edl-access-token", "client_id": "edl-client-id"}
+    assert kwargs["data"] == {"token": "edl-access-token", "client_id": "test-edl-client-id"}
 
 @pytest.mark.parametrize("status, body", [
     (403, {"error": "invalid_client_id", "error_description": "This Client ID is not valid for this token"}), # what EDL returns for a foreign or bogus token

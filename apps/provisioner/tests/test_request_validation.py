@@ -20,7 +20,8 @@ MEMBER = {
     "orgRoles": ["member"],
     "deployableClusters": ["alice", PUBLIC_CLUSTER_NAME], # tokens issued before the sliderule audience carry the public cluster
     "maxNodes": 10,
-    "maxTTL": 720
+    "maxTTL": 720,
+    "maxSpotPrice": 1.0
 }
 
 DEVELOPER = MEMBER | {"orgRoles": ["member", "developer"], "deployableClusters": ["*"]}
