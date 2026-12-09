@@ -456,25 +456,39 @@ class Session:
         login_status = False
         github_user_token = os.environ.get("SLIDERULE_GITHUB_TOKEN", github_token)
         login_url = "https://login." + self.domain
+        access_token = None
 
         # authenticate user
         try:
-            if github_user_token and not force_login:
-                # directly login using a PAT key
-                rsps = self.__patlogin(login_url, github_user_token)
-            else:
-                # attempt device flow login (required for admin privileges)
-                rsps = self.__deviceflow(login_url, force_login=force_login)
+            if not force_login:
+                # attempt to retrieve token from local cache
+                try:
+                    cached_access_token = self.__load_cache(self.ACCESS_TOKEN_CACHE)
+                    if cached_access_token and (cached_access_token["status"] == "success") and (int(datetime.now().timestamp()) < cached_access_token["metadata"]["exp"]):
+                        access_token = cached_access_token
+                    else:
+                        ts = datetime.fromtimestamp(cached_access_token['metadata']['exp'])
+                        self.logger.info(f"Invalid or expired token: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
+                except Exception as e:
+                    self.logger.error(f"Exception occurred when reading token from local cache: {e}")
+
+            if not access_token:
+                if github_user_token:
+                    # directly login using a PAT key
+                    access_token = self.__patlogin(login_url, github_user_token)
+                else:
+                    # attempt device flow login (required for admin privileges)
+                    access_token = self.__deviceflow(login_url)
 
             # set internal session data
-            if rsps.get('status') == 'success':
+            if access_token.get('status') == 'success':
                 now = time.time()
-                self.ps_metadata = rsps['metadata']
-                self.ps_access_token = rsps['token']
+                self.ps_metadata = access_token['metadata']
+                self.ps_access_token = access_token['token']
                 self.ps_token_exp =  int(((self.ps_metadata['exp'] - now) / 2) + now)
                 login_status = True
             else:
-                raise RuntimeError(f'{rsps}')
+                raise RuntimeError(f'{access_token}')
 
         except Exception as e:
             self.logger.error(f'Failure attempting to authenticate: {e}')
@@ -634,23 +648,10 @@ class Session:
     #
     #  __deviceflow
     #
-    def __deviceflow(self, login_url, timeout=60, force_login=False):
+    def __deviceflow(self, login_url, timeout=60):
         """
         Prompt the user through the device flow authentication to GitHub
         """
-        if not force_login:
-            # attempt to retrieve token from local cache
-            result = self.__load_cache(self.ACCESS_TOKEN_CACHE)
-            if result:
-                try:
-                    if (result["status"] == "success") and (int(datetime.now().timestamp()) < result["metadata"]["exp"]):
-                        return result
-                    else:
-                        ts = datetime.fromtimestamp(result['metadata']['exp'])
-                        self.logger.info(f"Invalid or expired token: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
-                except Exception as e:
-                    self.logger.error(f"Exception occurred when reading token from local cache: {e}")
-
         # sequence user through device flow
         try:
             # get device info from github

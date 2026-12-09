@@ -386,7 +386,7 @@ def get_user_info(claims):
     username = claims.get('sub', '<anonymous>')
     max_nodes = int(claims.get('max_nodes', 0))
     max_ttl = int(claims.get('max_ttl', 0))
-    max_spot_price = int(claims.get('max_spot_price', 0))
+    max_spot_price = float(claims.get('max_spot_price', 0.0))
     org_roles = parse_claim_array(claims.get('org_roles', "[]"))
     audiences = parse_claim_array(claims.get('aud', "[]"))
     deployable_clusters = {audience for audience in audiences if (valid_cluster_name(audience) or audience == '*')}
