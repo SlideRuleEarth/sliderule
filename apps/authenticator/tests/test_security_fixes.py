@@ -72,13 +72,13 @@ def trusted_hosts(monkeypatch):
 @pytest.fixture
 def secretsmanager(monkeypatch, trusted_hosts):
     """
-    Fake Secrets Manager with a private copy of the cache and test config,
+    Fake Secrets Manager with a private, empty cache and test config,
     all restored afterwards so the integration tests are unaffected
     """
     client = mock.MagicMock()
     client.get_secret_value.side_effect = lambda SecretId: {"SecretString": SECRETS[SecretId]}
     monkeypatch.setattr(authenticator.boto3, "client", mock.MagicMock(return_value=client))
-    monkeypatch.setattr(authenticator, "_secrets_cache", authenticator._secrets_cache.copy()) # copy keeps the cache's type, so a set (C3) still fails
+    monkeypatch.setattr(authenticator, "_secrets_cache", type(authenticator._secrets_cache)()) # empty, so secrets cached by earlier tests are not reused; keeps the cache's type, so a set (C3) still fails
     monkeypatch.setattr(authenticator, "HMAC_SIGNING_KEY", HMAC_SECRET_NAME)
     return client
 
