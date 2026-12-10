@@ -1,5 +1,5 @@
 post:
-  operationId: ATL24
+  operationId: ATL24Query
   summary: Query ATL24 granules
   description: >
     Query ATL24 bathymetry granule metadata with spatial, temporal,
@@ -9,9 +9,7 @@ post:
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/ATL24Request.yml'
+          $ref: '../components/schemas/ATL24QueryRequest.yml'
   responses:
     '200':
-      $ref: '../components/responses/ATL24Response.yml'
-    '400':
-      $ref: '../components/responses/BadRequest.yml'
+      $ref: '../components/responses/ATL24QueryResponse.yml'

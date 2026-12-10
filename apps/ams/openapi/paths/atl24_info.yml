@@ -1,0 +1,14 @@
+post:
+  operationId: ATL24Info
+  summary: Get ATL24 granule details
+  description: >
+    Retrieve per-beam metadata for a specific ATL24 granule.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/ATL24InfoRequest.yml'
+  responses:
+    '200':
+      $ref: '../components/responses/ATL24InfoResponse.yml'

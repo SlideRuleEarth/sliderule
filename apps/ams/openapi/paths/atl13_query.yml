@@ -1,5 +1,5 @@
 post:
-  operationId: ATL13
+  operationId: ATL13Query
   summary: Query ATL13 granules
   description: >
     Query ATL13 granule metadata by lake reference ID, lake name, coordinate,
@@ -11,9 +11,7 @@ post:
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/ATL13Request.yml'
+          $ref: '../components/schemas/ATL13QueryRequest.yml'
   responses:
     '200':
-      $ref: '../components/responses/ATL13Response.yml'
-    '400':
-      $ref: '../components/responses/BadRequest.yml'
+      $ref: '../components/responses/ATL13QueryResponse.yml'

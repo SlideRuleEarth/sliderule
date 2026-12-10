@@ -1,0 +1,19 @@
+description: Full metadata for the granule, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  description: >
+                    The STAC item for the granule, one field per database column.
+                    Binary columns (e.g. geometry) are omitted; an unknown ID
+                    returns an empty object.
+                  additionalProperties: true
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

@@ -1,0 +1,26 @@
+description: Matching granules, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  properties:
+                    hits:
+                      type: integer
+                      description: Total number of matching rows
+                    granules:
+                      type: array
+                      description: List of unique matching granule names
+                      items:
+                        type: string
+                  required:
+                    - hits
+                    - granules
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

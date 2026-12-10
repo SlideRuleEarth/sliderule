@@ -1,5 +1,5 @@
 import duckdb
-import pyarrow
+import pyarrow.compute
 import dbutils
 from ams import *
 
@@ -58,7 +58,7 @@ def info_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, db, {
+    return lambda_handler(event, ATL24_DB, {
         "query": query_api,
         "info": info_api
     })

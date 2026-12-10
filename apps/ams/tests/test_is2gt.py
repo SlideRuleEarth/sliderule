@@ -1,21 +1,18 @@
-import json
-
-def test_find(client):
-    response = client.post('/ams/IS2GT', json={
+def test_find(query):
+    data = query("is2gt", {
+        "api": "query",
         "lon": -105.0,
         "lat": 39.5,
         "r": 20,
         "u": "miles"
     })
-    assert response.status_code == 200, response.get_data(as_text=True)
-    data = json.loads(response.data.decode("utf-8"))
-    assert "hits" in data
+    assert data["hits"] > 0
+    assert data["hits"] == len(data["time"]) == len(data["lon"]) == len(data["lat"])
 
-def test_legacy(client):
-    response = client.get('/ams/IS2GT/legacy', query_string={
+def test_legacy(query):
+    data = query("is2gt", {
+        "api": "legacy",
         "lon": -105.0, "lat": 39.5, "r": 20, "u": "miles",
     })
-    assert response.status_code == 200, response.get_data(as_text=True)
-    data = json.loads(response.data.decode("utf-8"))
     assert data["state"]
-    print(data)
+    assert len(data["result"]) > 0

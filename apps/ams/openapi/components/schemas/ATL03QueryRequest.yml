@@ -1,0 +1,15 @@
+type: object
+properties:
+  api:
+    type: string
+    enum: [query]
+  granule:
+    type: string
+    description: >
+      The granule name. May be any ICESat-2 granule name that follows the standard
+      naming convention (e.g. an ATL06 or ATL24 granule); it is converted on a
+      best-effort basis to the corresponding ATL03 granule name.
+    example: ATL03_20181014113520_02420106_007_01.h5
+required:
+  - api
+  - granule

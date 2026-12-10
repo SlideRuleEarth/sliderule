@@ -1,0 +1,42 @@
+description: Matching ground track points, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  properties:
+                    hits:
+                      type: integer
+                      description: Total number of matching rows
+                    time:
+                      type: array
+                      description: List of timestamps of ground track points (ISO 8601 format)
+                      example: ['2021-03-15T13:45:07Z']
+                      items:
+                        type: string
+                        format: date-time
+                    lon:
+                      type: array
+                      description: List of longitudes of ground track points (degrees, EPSG:4326)
+                      example: [172.6]
+                      items:
+                        type: number
+                    lat:
+                      type: array
+                      description: List of latitudes of ground track points (degrees, EPSG:4326)
+                      example: [-25.1]
+                      items:
+                        type: number
+                  required:
+                    - hits
+                    - time
+                    - lon
+                    - lat
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

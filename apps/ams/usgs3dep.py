@@ -75,7 +75,7 @@ def info_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, db, {
+    return lambda_handler(event, USGS3DEP_DB, {
         "query": query_api,
         "info": info_api
     })

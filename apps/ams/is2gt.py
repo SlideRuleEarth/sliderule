@@ -33,12 +33,7 @@ def query_api(event):
     return {"hits": hits, "time": times, "lon": lon, "lat": lat}
 
 def legacy_api(event):
-    data = {
-        "lon": event.get("lon", type=float),
-        "lat": event.get("lat", type=float),
-        "r": event.get("r", type=float),
-        "u": event.get("u"),
-    }
+    data = {k: event[k] for k in ("lon", "lat", "r", "u") if k in event} # radius search only
     state = {'WHERE': False}
     table = db.execute(f"""
         SELECT
@@ -61,7 +56,7 @@ def legacy_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, db, {
+    return lambda_handler(event, IS2GT_DB, {
         "query": query_api,
         "legacy": legacy_api
     })

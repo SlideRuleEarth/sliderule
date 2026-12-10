@@ -1,0 +1,13 @@
+type: object
+description: >
+  Fields returned by every AMS function, whether or not the request succeeded.
+properties:
+  envver:
+    type: string
+    description: Version of the deployed AMS environment
+  db:
+    type: string
+    description: Location of the database the function queries
+required:
+  - envver
+  - db

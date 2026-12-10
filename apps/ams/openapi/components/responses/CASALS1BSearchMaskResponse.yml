@@ -1,0 +1,15 @@
+description: The search mask, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: string
+                  description: Contents of the search mask GeoJSON file
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

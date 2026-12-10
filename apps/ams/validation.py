@@ -1,62 +1,49 @@
-import os
-import traceback
+#
+# OpenAPI validation of the AMS lambda functions; used only by the pytests
+#
+#   Each lambda invocation is described in openapi/openapi.yml as a POST to /{function}/{api}
+#   whose body is the invocation event and whose response is the payload returned by the function.
+#
+
+import json
 from pathlib import Path
 from functools import wraps
-from flask import request, jsonify, make_response
 
 from openapi_core import OpenAPI
-from openapi_core.contrib.flask import FlaskOpenAPIRequest, FlaskOpenAPIResponse
+from openapi_core.testing import MockRequest, MockResponse
 
-VALIDATE_OPENAPI = os.environ.get("VALIDATE_OPENAPI", "false").lower() in ("1", "true", "yes")
+# the spec's server is relative (/), so only the path is matched and any host will do
+HOST_URL = "http://localhost"
 
-# Create OpenAPI object (from_file_path resolves $ref to external files)
-if VALIDATE_OPENAPI:
-    openapi = OpenAPI.from_file_path(Path("openapi/openapi.yml"))
-else:
-    openapi = None
+# create OpenAPI object (from_file_path resolves $ref to external files)
+openapi = OpenAPI.from_file_path(Path(__file__).parent / "openapi" / "openapi.yml")
 
-
-def validate(func):
-    if not VALIDATE_OPENAPI:
-        return func
-
-    @wraps(func)
-    def wrapper(*args, **kwargs):
+def validate(function, handler):
+    """
+    Wrap the lambda handler of `function` so that each invocation validates the event against
+    the spec before calling it, and validates the payload it returns; raises on any mismatch
+    """
+    @wraps(handler)
+    def wrapper(event, context=None):
         # --- Validate request ---
-        openapi_request = FlaskOpenAPIRequest(request)
-
+        openapi_request = MockRequest(HOST_URL, "post", f'/{function}/{event.get("api")}', data=json.dumps(event).encode())
         try:
             openapi.validate_request(openapi_request)
-        except Exception as e:
-            print(f"[OPENAPI] Request validation failed: {request.method} {request.path}")
-            print(f"[OPENAPI]   Error: {e}")
-            traceback.print_exc()
-            return jsonify({
-                "error": "Request validation failed",
-                "details": [str(e)]
-            }), 400
+        except Exception:
+            print(f"[OPENAPI] Request validation failed: {function} {json.dumps(event)[:500]}")
+            raise
 
-        # --- Call route ---
-        response = func(*args, **kwargs)
-        flask_response = make_response(response)
-        if not flask_response.content_type or 'json' not in flask_response.content_type:
-            flask_response.content_type = 'application/json'
+        # --- Call lambda ---
+        response = handler(event, context)
 
         # --- Validate response ---
-        openapi_response = FlaskOpenAPIResponse(flask_response)
-
+        payload = json.dumps(response) # lambda returns the payload serialized as json
         try:
-            openapi.validate_response(openapi_request, openapi_response)
-        except Exception as e:
-            print(f"[OPENAPI] Response validation failed: {request.method} {request.path}")
-            print(f"[OPENAPI]   Error: {e}")
-            print(f"[OPENAPI]   Response body: {flask_response.get_data(as_text=True)[:500]}")
-            traceback.print_exc()
-            return jsonify({
-                "error": "Response validation failed",
-                "details": [str(e)]
-            }), 500
+            openapi.validate_response(openapi_request, MockResponse(payload.encode()))
+        except Exception:
+            print(f"[OPENAPI] Response validation failed: {function} {payload[:500]}")
+            raise
 
-        return flask_response
+        return json.loads(payload)
 
     return wrapper

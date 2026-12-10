@@ -1,0 +1,7 @@
+type: object
+properties:
+  api:
+    type: string
+    enum: [search_mask]
+required:
+  - api

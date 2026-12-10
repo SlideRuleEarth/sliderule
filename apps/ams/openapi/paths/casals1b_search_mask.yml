@@ -2,13 +2,13 @@ post:
   operationId: CASALS1BSearchMask
   summary: Get CASALS 1B search mask
   description: >
-    Returns the search mask file contents for CASALS 1B.
+    Returns the contents of the CASALS 1B search mask GeoJSON file.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/CASALS1BSearchMaskRequest.yml'
   responses:
     '200':
-      description: Search mask contents
-      content:
-        application/json:
-          schema:
-            type: string
-    '400':
-      $ref: '../components/responses/BadRequest.yml'
+      $ref: '../components/responses/CASALS1BSearchMaskResponse.yml'

@@ -1,7 +1,10 @@
 type: object
 description: >
-  All fields are optional. Filters are combined with AND logic.
+  All fields other than `api` are optional. Filters are combined with AND logic.
 properties:
+  api:
+    type: string
+    enum: [query]
   poly:
     type: array
     description: Polygon vertices for spatial filtering
@@ -15,3 +18,5 @@ properties:
     type: string
     description: End time filter (ISO 8601 format)
     example: '2023-12-31T23:59:59Z'
+required:
+  - api

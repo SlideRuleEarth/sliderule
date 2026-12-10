@@ -1,0 +1,14 @@
+post:
+  operationId: USGS3DEPInfo
+  summary: Get 3DEP 1m granule by ID
+  description: >
+    Retrieve full metadata for a specific 3DEP granule by its ID.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/USGS3DEPInfoRequest.yml'
+  responses:
+    '200':
+      $ref: '../components/responses/USGS3DEPInfoResponse.yml'

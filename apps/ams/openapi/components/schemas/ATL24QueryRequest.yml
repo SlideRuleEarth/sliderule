@@ -2,8 +2,11 @@ allOf:
   - $ref: './ICESat2QueryParams.yml'
   - type: object
     description: >
-      All fields are optional. Filters are combined with AND logic.
+      All fields other than `api` are optional. Filters are combined with AND logic.
     properties:
+      api:
+        type: string
+        enum: [query]
       season:
         type: integer
         description: Season value to match
@@ -31,3 +34,5 @@ allOf:
       maxdepth1:
         type: number
         description: Maximum bathy_max_depth range
+    required:
+      - api

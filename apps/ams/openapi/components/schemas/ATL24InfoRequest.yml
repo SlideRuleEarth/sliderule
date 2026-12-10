@@ -1,0 +1,12 @@
+type: object
+properties:
+  api:
+    type: string
+    enum: [info]
+  name:
+    type: string
+    description: The granule name
+    example: ATL24_20181014001920_02350103_007_01_003_01.h5
+required:
+  - api
+  - name

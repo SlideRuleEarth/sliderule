@@ -2,93 +2,109 @@ openapi: 3.0.3
 
 info:
   title: SlideRule Asset Metadata Service API
-  description: Web services for querying earth science dataset resources.
+  description: |
+    Services for querying earth science dataset resources.
+
+    The Asset Metadata Service (AMS) is a set of AWS Lambda functions that are
+    invoked directly through the AWS Lambda Invoke API; there is no HTTP endpoint.
+    Access is controlled by IAM (`lambda:InvokeFunction` on the function).
+
+    Each path in this document has the form `/{function}/{api}`. The function is
+    deployed as `{stack}-{function}`, and the api is selected by the `api` field of
+    the invocation event. The request body is the event and the response is the
+    payload returned by the function. For example:
+
+    ```
+    aws lambda invoke --function-name {stack}-atl24 \
+        --cli-binary-format raw-in-base64-out \
+        --payload '{"api": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"}' \
+        response.json
+    ```
+
+    Every response contains `envver` and `db`, plus either `result` on success, or
+    `error` and `error_description` on failure. A failed request is still a
+    successful invocation, so check the payload for `error`.
   version: ${VERSION}
   license:
       name: BSD 3-Clause
       url: https://opensource.org/licenses/BSD-3-Clause
 
 servers:
-  - url: https://sliderule.slideruleearth.io/source
-    description: Asset Metadata Service (AMS)
-  - url: http://localhost
-    description: Local development server
-
-security:
-  - OAuth2: [sliderule:access]
+  - url: /
+    description: >
+      Direct invocation of the AMS Lambda functions; there is no HTTP server, and each
+      path stands for the function `{stack}-{function}` invoked with `{"api": "{api}"}`
 
 paths:
-  /ams/ATL03/geoloc_corr/{name}:
-    $ref: 'paths/atl03_geoloc_corr.yml'
-  /ams/ATL13:
-    $ref: 'paths/atl13.yml'
-  /ams/ATL24:
-    $ref: 'paths/atl24.yml'
-  /ams/ATL24/granule/{name}:
-    $ref: 'paths/atl24_granule.yml'
-  /ams/CASALS1B:
-    $ref: 'paths/casals1b.yml'
-  /ams/CASALS1B/search_mask:
+  /atl03/query:
+    $ref: 'paths/atl03_query.yml'
+  /atl13/query:
+    $ref: 'paths/atl13_query.yml'
+  /atl24/query:
+    $ref: 'paths/atl24_query.yml'
+  /atl24/info:
+    $ref: 'paths/atl24_info.yml'
+  /casals1b/query:
+    $ref: 'paths/casals1b_query.yml'
+  /casals1b/search_mask:
     $ref: 'paths/casals1b_search_mask.yml'
-  /ams/IS2GT/legacy:
+  /is2gt/query:
+    $ref: 'paths/is2gt_query.yml'
+  /is2gt/legacy:
     $ref: 'paths/is2gt_legacy.yml'
-  /ams/IS2GT:
-    $ref: 'paths/is2gt.yml'
-  /ams/3DEP1M:
-    $ref: 'paths/3dep1m.yml'
-  /ams/3DEP1M/id/{id}:
-    $ref: 'paths/3dep1m_id.yml'
+  /usgs3dep/query:
+    $ref: 'paths/usgs3dep_query.yml'
+  /usgs3dep/info:
+    $ref: 'paths/usgs3dep_info.yml'
 
 components:
-  securitySchemes:
-    OAuth2:
-      type: oauth2
-      description: >
-        OAuth2 authorization code flow. Clients must first register via the
-        registration endpoint to obtain client credentials before initiating
-        the authorization code flow.
-      flows:
-        authorizationCode:
-          authorizationUrl: https://login.slideruleearth.io/auth/login
-          tokenUrl: https://login.slideruleearth.io/auth/token
-          scopes:
-            sliderule:access: Access to SlideRule cluster services
-      x-client-registration:
-        url: https://login.slideruleearth.io/auth/register
-        description: >
-          Dynamic client registration endpoint. Must be called before initiating
-          the authorization code flow to obtain a client_id and client_secret.
   schemas:
+    Envelope:
+      $ref: 'components/schemas/Envelope.yml'
+    Error:
+      $ref: 'components/schemas/Error.yml'
     Coordinate:
       $ref: 'components/schemas/Coordinate.yml'
     ICESat2QueryParams:
       $ref: 'components/schemas/ICESat2QueryParams.yml'
-    ATL13Request:
-      $ref: 'components/schemas/ATL13Request.yml'
-    ATL24Request:
-      $ref: 'components/schemas/ATL24Request.yml'
-    CASALS1BRequest:
-      $ref: 'components/schemas/CASALS1BRequest.yml'
-    IS2GTRequest:
-      $ref: 'components/schemas/IS2GTRequest.yml'
-    3DEP1MRequest:
-      $ref: 'components/schemas/3DEP1MRequest.yml'
+    ATL03QueryRequest:
+      $ref: 'components/schemas/ATL03QueryRequest.yml'
+    ATL13QueryRequest:
+      $ref: 'components/schemas/ATL13QueryRequest.yml'
+    ATL24QueryRequest:
+      $ref: 'components/schemas/ATL24QueryRequest.yml'
+    ATL24InfoRequest:
+      $ref: 'components/schemas/ATL24InfoRequest.yml'
+    CASALS1BQueryRequest:
+      $ref: 'components/schemas/CASALS1BQueryRequest.yml'
+    CASALS1BSearchMaskRequest:
+      $ref: 'components/schemas/CASALS1BSearchMaskRequest.yml'
+    IS2GTQueryRequest:
+      $ref: 'components/schemas/IS2GTQueryRequest.yml'
+    IS2GTLegacyRequest:
+      $ref: 'components/schemas/IS2GTLegacyRequest.yml'
+    USGS3DEPQueryRequest:
+      $ref: 'components/schemas/USGS3DEPQueryRequest.yml'
+    USGS3DEPInfoRequest:
+      $ref: 'components/schemas/USGS3DEPInfoRequest.yml'
   responses:
-    BadRequest:
-      $ref: 'components/responses/BadRequest.yml'
-    ATL03GeolocCorrResponse:
-      $ref: 'components/responses/ATL03GeolocCorrResponse.yml'
-    ATL13Response:
-      $ref: 'components/responses/ATL13Response.yml'
-    ATL24Response:
-      $ref: 'components/responses/ATL24Response.yml'
-    ATL24GranuleResponse:
-      $ref: 'components/responses/ATL24GranuleResponse.yml'
-    CASALS1BResponse:
-      $ref: 'components/responses/CASALS1BResponse.yml'
+    ATL03QueryResponse:
+      $ref: 'components/responses/ATL03QueryResponse.yml'
+    ATL13QueryResponse:
+      $ref: 'components/responses/ATL13QueryResponse.yml'
+    ATL24QueryResponse:
+      $ref: 'components/responses/ATL24QueryResponse.yml'
+    ATL24InfoResponse:
+      $ref: 'components/responses/ATL24InfoResponse.yml'
+    CASALS1BQueryResponse:
+      $ref: 'components/responses/CASALS1BQueryResponse.yml'
+    CASALS1BSearchMaskResponse:
+      $ref: 'components/responses/CASALS1BSearchMaskResponse.yml'
+    IS2GTQueryResponse:
+      $ref: 'components/responses/IS2GTQueryResponse.yml'
     IS2GTLegacyResponse:
       $ref: 'components/responses/IS2GTLegacyResponse.yml'
-    IS2GTResponse:
-      $ref: 'components/responses/IS2GTResponse.yml'
-    3DEP1MResponse:
-      $ref: 'components/responses/3DEP1MResponse.yml'
+    USGS3DEPQueryResponse:
+      $ref: 'components/responses/USGS3DEPQueryResponse.yml'
+    USGS3DEPInfoResponse:
+      $ref: 'components/responses/USGS3DEPInfoResponse.yml'

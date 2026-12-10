@@ -1,5 +1,5 @@
 post:
-  operationId: 3DEP1M
+  operationId: USGS3DEPQuery
   summary: Query 3DEP 1m granules
   description: >
     Query USGS 3DEP 1-meter elevation granule metadata with spatial and temporal filters.
@@ -9,9 +9,7 @@ post:
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/3DEP1MRequest.yml'
+          $ref: '../components/schemas/USGS3DEPQueryRequest.yml'
   responses:
     '200':
-      $ref: '../components/responses/3DEP1MResponse.yml'
-    '400':
-      $ref: '../components/responses/BadRequest.yml'
+      $ref: '../components/responses/USGS3DEPQueryResponse.yml'

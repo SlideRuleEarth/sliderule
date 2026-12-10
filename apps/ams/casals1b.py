@@ -1,5 +1,5 @@
 import duckdb
-import pyarrow
+import pyarrow.compute
 import dbutils
 from ams import *
 
@@ -28,17 +28,16 @@ def query_api(event):
     response = {"hits": hits, "granules":unique_granules.to_pylist()}
     return response
 
-def search_mask_api():
-    with open(CASALS1B_SEARCH_MASK, "r") as file:
-        contents = file.read()
-    return contents
+def search_mask_api(event):
+    # read through duckdb so the mask can be read from s3 the same as the database
+    return db.execute("SELECT content FROM read_text(?)", [CASALS1B_SEARCH_MASK]).fetchone()[0]
 
 # ###############################
 # Lambdas
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, db, {
+    return lambda_handler(event, CASALS1B_DB, {
         "query": query_api,
-        "search_mask_api": search_mask_api
+        "search_mask": search_mask_api
     })

@@ -1,0 +1,31 @@
+description: Matching granules, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  properties:
+                    hits:
+                      type: integer
+                      description: Number of matching granules
+                    refid:
+                      type: integer
+                      nullable: true
+                      description: The resolved ATL13 lake reference ID, or null if no lake matched
+                    granules:
+                      type: array
+                      description: List of matching granule names
+                      items:
+                        type: string
+                  required:
+                    - hits
+                    - refid
+                    - granules
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

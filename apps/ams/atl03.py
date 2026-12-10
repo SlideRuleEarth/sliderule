@@ -13,6 +13,7 @@ db = duckdb.connect(ATL03_DB, read_only=True)
 # ###############################
 
 def query_api(event):
+    granule = "ATL03" + event["granule"][5:36] + ".h5" # best effort conversion to ATL03 granule name
     table = db.execute("""
         SELECT *
         FROM atl03db
@@ -20,7 +21,7 @@ def query_api(event):
             AND shift_N_m IS NOT NULL
             AND shift_E_m IS NOT NULL
             AND shift_U_m IS NOT NULL
-    """, [event["granule"]]).to_arrow_table()
+    """, [granule]).to_arrow_table()
     response = {}
     for row in table.to_pylist():
         response[row["beam"]] = {
@@ -35,6 +36,6 @@ def query_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, db, {
+    return lambda_handler(event, ATL03_DB, {
         "query": query_api
     })

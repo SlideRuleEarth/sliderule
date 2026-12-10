@@ -2,8 +2,11 @@ allOf:
   - $ref: './ICESat2QueryParams.yml'
   - type: object
     description: >
-      All fields are optional. At least one field should be provided to get results.
+      All fields other than `api` are optional. At least one field should be provided to get results.
     properties:
+      api:
+        type: string
+        enum: [query]
       refid:
         type: integer
         description: ATL13 lake reference ID
@@ -12,3 +15,5 @@ allOf:
         description: Lake name
       coord:
         $ref: './Coordinate.yml'
+    required:
+      - api

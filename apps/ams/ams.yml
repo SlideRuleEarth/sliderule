@@ -29,7 +29,7 @@ Globals:
 
   Function:
     Runtime: python3.13
-    Timeout: 60 # 1 minute
+    Timeout: 120 # 2 minutes
     Architectures:
       - arm64
     CodeUri:

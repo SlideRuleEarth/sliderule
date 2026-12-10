@@ -1,0 +1,38 @@
+description: Per-beam metadata for the granule, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  description: >
+                    A map of beam name to beam metadata for the requested granule.
+                  additionalProperties:
+                    type: object
+                    properties:
+                      season:
+                        type: integer
+                      bathy_photons:
+                        type: integer
+                      bathy_mean_depth:
+                        type: number
+                        nullable: true
+                        description: Null when the beam has no bathymetry photons.
+                      bathy_min_depth:
+                        type: number
+                        nullable: true
+                        description: Null when the beam has no bathymetry photons.
+                      bathy_max_depth:
+                        type: number
+                        nullable: true
+                        description: Null when the beam has no bathymetry photons.
+                      begin_time:
+                        type: string
+                        format: date-time
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'
