@@ -64,6 +64,7 @@ int aws_open (lua_State *L)
 {
     static const struct luaL_Reg aws_functions[] = {
         {"firehose",    FirehoseMonitor::luaCreate},
+        {"lambda",      LambdaFunction::luaGet},
         {"secret",      SecretManager::luaGet},
         {NULL,          NULL}
     };
