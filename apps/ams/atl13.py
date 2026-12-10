@@ -1,43 +1,18 @@
-#
-# See sliderule/clients/python/utils/atl13_utils.py for code that creates the metadata database
-# See sliderule/clients/python/utils/atl13_generate_mappings for code that creates the granule mappings
-#
-
-from flask import (Blueprint, request, current_app, g)
-from werkzeug.exceptions import abort
-from . import dbutils, validation
-import json
 import duckdb
+import dbutils
+from ams import *
 
-####################
-# Initialization
-####################
+# ###############################
+# Cached
+# ###############################
 
-atl13 = Blueprint('atl13', __name__, url_prefix='/ams')
+# open database
+db = duckdb.connect(ATL13_DB, read_only=True)
+db.execute("LOAD spatial;")
 
-print("Initializing ATL13 metadata services...")
-
-####################
-# Module Functions
-####################
-
-def _get_atl13():
-    if 'db' not in g:
-        g.db = duckdb.connect(current_app.config['ATL13_DB'], read_only=True)
-        g.db.execute("LOAD spatial;")
-    return g.db
-
-def close_atl13(e=None):
-    db = g.pop('db', None)
-    if db is not None:
-        db.close()
-
-def init_app(app):
-    app.teardown_appcontext(close_atl13)
-
-####################
-# Local  Functions
-####################
+# ###############################
+# Local Functions
+# ###############################
 
 #
 # Query by Reference ID
@@ -113,42 +88,45 @@ def _query_multiple(db, data):
     else:
         return None
 
-####################
-# APIs
-####################
+# ###############################
+# API Functions
+# ###############################
 
-#
-# ATL13
-#
-@atl13.route('/ATL13', methods=['GET', 'POST'])
-@validation.validate
-def atl13_route():
-    try:
-        data = request.get_json()
-        db = _get_atl13()
-        # perform single lake query
-        for query in [_query_by_refid, _query_by_name, _query_by_coord]:
-            lake_refid, lake_granules = query(db, data)
-            if lake_refid: break # lake has been found
-        # perform general query
-        global_granules = _query_multiple(db, data)
-        # combine granule results
-        if (global_granules is not None) and (lake_granules is not None):
-            granules = list(set(global_granules) & set(lake_granules))
-        elif (global_granules is not None):
-            granules = global_granules.tolist()
-        elif (lake_granules is not None):
-            granules = lake_granules.tolist()
-        else:
-            granules = []
-        # set reference id
-        refid = int(lake_refid) if lake_refid is not None else None
-        # return response
-        return json.dumps({
-            "hits": len(granules),
-            "refid": refid,
-            "granules": granules
-        })
-    except Exception as e:
-        print(f"Exception: {e}")
-        abort(400, f'Failed to query ATL13: {e}')
+def query_api(event):
+
+    # perform single lake query
+    for query in [_query_by_refid, _query_by_name, _query_by_coord]:
+        lake_refid, lake_granules = query(db, event)
+        if lake_refid: break # lake has been found
+
+    # perform general query
+    global_granules = _query_multiple(db, event)
+
+    # combine granule results
+    if (global_granules is not None) and (lake_granules is not None):
+        granules = list(set(global_granules) & set(lake_granules))
+    elif (global_granules is not None):
+        granules = global_granules.tolist()
+    elif (lake_granules is not None):
+        granules = lake_granules.tolist()
+    else:
+        granules = []
+
+    # set reference id
+    refid = int(lake_refid) if lake_refid is not None else None
+
+    # return response
+    return {
+        "hits": len(granules),
+        "refid": refid,
+        "granules": granules
+    }
+
+# ###############################
+# Lambda
+# ###############################
+
+def lambda_main(event, context):
+    return lambda_handler(event, db, {
+        "query": query_api
+    })

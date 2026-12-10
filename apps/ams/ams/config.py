@@ -1,7 +1,0 @@
-ATL03_DB = '/data/atl03.db'
-ATL13_DB = '/data/atl13r7.db'
-ATL24_DB = '/data/atl24r3.db'
-USGS3DEP_DB = '/data/3dep.db'
-CASALS1B_DB = '/data/casals1b.db'
-CASALS1B_SEARCH_MASK = '/data/casals1b.geojson'
-IS2GT_DB = '/data/is2gt.db'

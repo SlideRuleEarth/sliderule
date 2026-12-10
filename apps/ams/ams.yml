@@ -1,0 +1,132 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SlideRule Asset Metadata System (AMS) Lambda
+
+Parameters:
+
+  ##
+  ## Parameters
+  ##
+
+  EnvironmentVersion:
+    Type: String
+  Domain:
+    Type: String
+  ProjectBucket:
+    Type: String
+  ProjectFolder:
+    Type: String
+  ProjectPublicBucket:
+    Type: String
+  LambdaZipFile:
+    Type: String
+
+Globals:
+
+  ############################
+  # Function Definition
+  ############################
+
+  Function:
+    Runtime: python3.13
+    Timeout: 60 # 1 minute
+    Architectures:
+      - arm64
+    CodeUri:
+      Bucket: !Ref ProjectBucket
+      Key: !Ref LambdaZipFile
+    LoggingConfig:
+      LogGroup: !Ref AmsLogGroup
+    Environment:
+      Variables:
+        STACK_NAME: !Ref AWS::StackName
+        ENVIRONMENT_VERSION: !Ref EnvironmentVersion
+        DOMAIN: !Ref Domain
+        PROJECT_BUCKET: !Ref ProjectBucket
+        PROJECT_FOLDER: !Ref ProjectFolder
+        PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
+        LAMBDA_ZIP_FILE: !Ref LambdaZipFile
+
+Resources:
+
+  ############################
+  # Lambda Log Groups
+  ############################
+
+  AmsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}'
+      RetentionInDays: 30
+
+  ############################
+  # Lambda Functions
+  ############################
+
+  # ATL03 Lambda Function
+  Atl03Lambda:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-atl03'
+      MemorySize: 128 # MB
+      Handler: atl03.lambda_main
+      Role: !GetAtt AmsRole.Arn
+      Description: ATL03 Metadata
+
+  # ATL13 Lambda Function
+  Atl13Lambda:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-atl13'
+      MemorySize: 2048 # 2 GB
+      Handler: atl13.lambda_main
+      Role: !GetAtt AmsRole.Arn
+      Description: ATL13 Metadata
+
+  ############################
+  # IAM Roles
+  ############################
+
+  ## AMS Lambda IAM Role
+  AmsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: !Sub "${AWS::StackName}-scheduler-policy"
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - events:PutRule
+                  - events:PutTargets
+                  - events:DescribeRule
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - lambda:AddPermission
+                Resource: '*'
+        - PolicyName: !Sub "${AWS::StackName}-s3-read-access"
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "arn:aws:s3:::${ProjectBucket}/cf/ams/*"
+        - PolicyName: !Sub "${AWS::StackName}-s3-write-access"
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: "s3:PutObject"
+                Resource:
+                  - !Sub "arn:aws:s3:::${ProjectPublicBucket}/${AWS::StackName}/*"
