@@ -37,6 +37,7 @@
 
 #include "OsApi.h"
 #include "FirehoseMonitor.h"
+#include "LambdaFunction.h"
 #include "SecretManager.h"
 #include "S3IODriver.h"
 
