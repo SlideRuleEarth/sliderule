@@ -44,9 +44,7 @@ class LambdaFunction
 {
     public:
 
-        static const long INVOKE_TIMEOUT_MS = 130000; // longer than the timeout of the AMS functions (120s)
-
-        static string invoke(const char* name, const char* event);
+        static string invoke(const char* name, const char* event, int timeout);
         static int luaGet(lua_State* L);
 
 };

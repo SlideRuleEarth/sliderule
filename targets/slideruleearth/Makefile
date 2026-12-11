@@ -63,8 +63,7 @@
 #       The user must be logged into the AWS Elastic Container Registry
 #   - Pixi
 #		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
-#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml; the docker image
-#		is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
+#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml;
 #		The authenticator, email, provisioner, and runner tests run in the pixi environment in each app's directory
 #		The documentation is built in the pixi environment defined in docs/pixi.toml
 #		The PySR docker image is built from the checked in apps/pysr/pixi.lock, which `make pysr-lock` updates
@@ -141,6 +140,7 @@ PUBLIC_IP ?= 127.0.0.1
 NODE_CAPACITY ?= 1
 TTL ?= 60
 
+AMS_STACKNAME = ams-$(BASE_DOMAIN)
 AUTHENTICATOR_STACKNAME = authenticator-$(BASE_DOMAIN)
 PROVISIONER_STACKNAME = provisioner-$(BASE_DOMAIN)
 RUNNER_STACKNAME = runner-$(BASE_DOMAIN)
@@ -156,6 +156,7 @@ PROVISIONER_HOSTNAME = provisioner.$(DOMAIN)
 RUNNER_HOSTNAME = runner.$(DOMAIN)
 DOCUMENTATION_HOSTNAME = docs.$(DOMAIN)
 
+AMS_ZIPFILE = $(AMS_STACKNAME).zip
 AUTHENTICATOR_ZIPFILE = $(AUTHENTICATOR_STACKNAME).zip
 PROVISIONER_ZIPFILE = $(PROVISIONER_STACKNAME).zip
 RUNNER_ZIPFILE = $(RUNNER_STACKNAME).zip
@@ -254,7 +255,6 @@ run: ## run the node locally
 	CLUSTER=localhost \
 	SERVICE=localhost \
 	DOMAIN=localhost \
-	AMS=http://127.0.0.1:9082 \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
 	$(RUNNER) $(INSTALLDIR)/bin/sliderule $(RUN_CMD)
 
@@ -279,7 +279,6 @@ build: ## build the code using the build environment docker container
 		-e CLUSTER=localhost \
 		-e SERVICE=localhost \
 		-e DOMAIN=localhost \
-		-e AMS=http://127.0.0.1:9082 \
 		-e CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
 		--rm \
 		--name buildenv \
@@ -408,28 +407,6 @@ monitor-agent-docker: ## build monitor agent docker image; needs VERSION
 	cp docker/monitor-agent/Dockerfile.$(ARCH) $(MONITOR_AGENT_STAGE_DIR)/Dockerfile
 	cd $(MONITOR_AGENT_STAGE_DIR); docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/monitor-agent:$(VERSION) .
 
-ams-lock: ## update dependencies of ams
-	cd $(ROOT)/apps/ams && pixi update
-
-ams-docker: ## build ams docker image; uses VERSION
-	-rm -Rf $(AMS_STAGE_DIR)
-	mkdir -p $(AMS_STAGE_DIR)
-	cp docker/ams/Dockerfile.$(ARCH) $(AMS_STAGE_DIR)/Dockerfile
-	cp $(ROOT)/apps/ams/pixi.toml $(ROOT)/apps/ams/pixi.lock $(AMS_STAGE_DIR)
-	cp docker/ams/docker-entrypoint.sh $(AMS_STAGE_DIR)
-	cp $(ROOT)/version.txt $(AMS_STAGE_DIR)
-	chmod +x $(AMS_STAGE_DIR)/docker-entrypoint.sh
-	mkdir $(AMS_STAGE_DIR)/ams
-	cp $(ROOT)/apps/ams/ams/*.py $(AMS_STAGE_DIR)/ams
-	cd $(AMS_STAGE_DIR) && docker build $(DOCKEROPTS) -t $(CONTAINER_REGISTRY)/ams:$(VERSION) .
-
-ams-run: ## run ams locally
-	cd $(ROOT)/apps/ams && pixi run --locked flask --app ams run --debug --port 9082
-
-ams-test: ## run ams tests
-	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
-	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
-
 ########################
 # Cluster Targets
 ########################
@@ -476,6 +453,36 @@ cluster-direct-resources: ## list resources associated with cluster that are pre
 	aws cloudformation describe-stack-resources --stack-name $(CLUSTER)-cluster \
 		--query 'StackResources[?ResourceStatus!=`DELETE_COMPLETE`].[LogicalResourceId,ResourceStatus,ResourceType]' \
 		--output table
+
+########################
+# AMS Targets
+########################
+
+ams-create:  ## creates the lambda recorder functions
+	aws cloudformation create-stack \
+		--stack-name 	$(AMS_STACKNAME) \
+		--template-body file://$(ROOT)/apps/ams/ams.yml \
+		--capabilities 	CAPABILITY_NAMED_IAM \
+		--region 		$(AWS_REGION) \
+		--parameters	ParameterKey=EnvironmentVersion,ParameterValue=$(ENVVER) \
+						ParameterKey=Domain,ParameterValue=$(DOMAIN) \
+						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
+						ParameterKey=ProjectFolder,ParameterValue=$(PROJECT_FOLDER) \
+						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
+						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(AMS_ZIPFILE)
+	aws cloudformation wait stack-create-complete --stack-name $(AMS_STACKNAME)
+
+ams-describe: ## status the creation/deletion of the ams functions
+	aws cloudformation describe-stack-events --stack-name $(AMS_STACKNAME)
+
+ams-delete: ## deletes the lambda ams functions
+	aws athena delete-work-group --work-group $(AMS_STACKNAME)-workgroup --recursive-delete-option
+	aws cloudformation delete-stack --stack-name $(AMS_STACKNAME)
+	aws cloudformation wait stack-delete-complete --stack-name $(AMS_STACKNAME)
+
+ams-test: ## run ams tests
+	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
+	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
 
 ########################
 # Recorder Targets

@@ -169,7 +169,6 @@ SystemConfig::SystemConfig(void):
     setIfProvided(cluster, "CLUSTER");
     setIfProvided(service, "SERVICE");
     setIfProvided(domain, "DOMAIN");
-    setIfProvided(ams, "AMS");
     setIfProvided(containerRegistry, "CONTAINER_REGISTRY");
 }
 

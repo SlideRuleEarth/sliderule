@@ -80,7 +80,6 @@ services:
       - CLUSTER=$CLUSTER
       - SERVICE=$SERVICE
       - DOMAIN=$DOMAIN
-      - AMS=http://127.0.0.1:9082
       - CONTAINER_REGISTRY=$CONTAINER_REGISTRY
     healthcheck:
       test: curl -f -X GET -d "{}" http://localhost:9081/source/health

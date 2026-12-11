@@ -538,6 +538,7 @@ local function ams (parms, poly, _with_meta, _short_name)
 
     -- build local parameters that combine top level parms with endpoint (e.g. atl13) specific parms
     local ams_parms             = parms[endpoint] or (endpoint and parms[string.lower(endpoint)]) or {}
+    ams_parms["action"]         = ams_parms["action"] or "query"
     ams_parms["t0"]             = ams_parms["t0"] or parms["t0"]
     ams_parms["t1"]             = ams_parms["t1"] or parms["t1"]
     ams_parms["poly"]           = poly or ams_parms["poly"] or parms["poly"]
@@ -548,7 +549,7 @@ local function ams (parms, poly, _with_meta, _short_name)
 
     -- make request and process response
     local timeout = ams_parms["timeout"] or parms["timeout"]
-    local response, status = core.ams("POST", endpoint, json.encode(ams_parms), timeout)
+    local response, status = core.ams(endpoint, json.encode(ams_parms), timeout)
     if status then
         local rc, data = pcall(json.decode, response)
         if rc then

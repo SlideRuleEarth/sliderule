@@ -62,7 +62,7 @@ make selftest  # runs test_runner.lua — the only truly offline C++ tests
 make job       # runs job_runner.lua
 ```
 
-The Makefile injects required env vars (`LOG_FORMAT`, `IPV4`, `CLUSTER`, `DOMAIN`, `AMS`, etc.) automatically. Pass `RUNNER=valgrind` to wrap the binary.
+The Makefile injects required env vars (`LOG_FORMAT`, `IPV4`, `CLUSTER`, `DOMAIN`, etc.) automatically. Pass `RUNNER=valgrind` to wrap the binary.
 
 ### Lua Selftests (offline, local)
 ```bash

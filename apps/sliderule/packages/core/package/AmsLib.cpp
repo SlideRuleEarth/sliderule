@@ -39,8 +39,12 @@
 #include "TimeLib.h"
 #include "LuaEngine.h"
 #include "EndpointObject.h"
-#include "CurlLib.h"
 #include "StringLib.h"
+#include "LambdaFunction.h"
+
+#include <rapidjson/document.h>
+#include <rapidjson/writer.h>
+#include <rapidjson/stringbuffer.h>
 
 /******************************************************************************
  * AMS LIBRARY CLASS
@@ -61,20 +65,108 @@ void AmsLib::deinit (void)
 }
 
 /*----------------------------------------------------------------------------
+ * str2service
+ *----------------------------------------------------------------------------*/
+AmsLib::service_t AmsLib::str2service (const char* str)
+{
+    if(StringLib::match(str, "ATL03")) return ATL03;
+    else if(StringLib::match(str, "ATL13")) return ATL13;
+    else if(StringLib::match(str, "ATL24")) return ATL24;
+    else if(StringLib::match(str, "CASALS1B")) return CASALS1B;
+    else if(StringLib::match(str, "IS2GT")) return IS2GT;
+    else if(StringLib::match(str, "USGS3DEP")) return USGS3DEP;
+    else return INVALID;
+}
+
+/*----------------------------------------------------------------------------
+ * service2name - note lower case string used to match lamdba function
+ *----------------------------------------------------------------------------*/
+const char* AmsLib::service2name (service_t service)
+{
+    switch(service)
+    {
+        case ATL03: return "atl03";
+        case ATL13: return "atl13";
+        case ATL24: return "atl24";
+        case CASALS1B: return "casals1b";
+        case IS2GT: return "is2gt";
+        case USGS3DEP: return "usgs3dep";
+        default: return "invalid";
+    }
+}
+
+/*----------------------------------------------------------------------------
  * deinit
  *----------------------------------------------------------------------------*/
-AmsLib::rsps_t AmsLib::request (EndpointObject::verb_t verb, const char* resource, const char* data, int timeout)
+AmsLib::rsps_t AmsLib::request (service_t service, const char* parms, int timeout)
 {
-    // build headers
-    CurlLib::hdrs_t headers;
-    const FString* content_type_header = new const FString("Content-Type: application/json");
-    headers.add(content_type_header);
-
-    // make request
+    // initialize response
     rsps_t rsps;
-    const FString path("%s/ams/%s", SystemConfig::settings().ams.value.c_str(), resource);
-    rsps.code = CurlLib::request(verb, path.c_str(), data, &rsps.response, &rsps.size,
-                                 false, false, timeout, &headers);
+    rsps.status = false;
+
+    // build function name; lambdas are named by their stacks which are named with the domain
+    // minus its top-level suffix (slideruleearth.io --> slideruleearth) see BASE_DOMAIN in Makefile
+    const string& domain = SystemConfig::settings().domain.value;
+    const string base_domain = domain.substr(0, domain.rfind('.'));
+    const FString name("ams-%s-%s", base_domain.c_str(), service2name(service));
+
+    // invoke the lambda function and get result
+    string result = LambdaFunction::invoke(name.c_str(), parms, timeout);
+
+    // parse result
+    if(result.empty())
+    {
+        rsps.response = "no response from asset metadata service";
+    }
+    else
+    {
+        rapidjson::StringBuffer buffer;
+
+        rapidjson::Document json;
+        json.Parse(result.c_str(), result.size());
+        if(json.HasParseError() || !json.IsObject())
+        {
+            rsps.response = "failed to parse response from asset metadata service";
+        }
+        else if(json.HasMember("error"))
+        {
+            const rapidjson::Value::ConstMemberIterator itr = json.FindMember("error_description");
+            if(itr != json.MemberEnd() && itr->value.IsString())
+            {
+                rsps.response.assign(itr->value.GetString(), itr->value.GetStringLength());
+            }
+            else
+            {
+                rsps.response = "asset metadata service returned an error with no description";
+            }
+        }
+        else
+        {
+            const rapidjson::Value::ConstMemberIterator itr = json.FindMember("result");
+            if(itr == json.MemberEnd())
+            {
+                rsps.response = "asset metadata service response is missing result";
+            }
+            else if(itr->value.IsString())
+            {
+                rsps.response.assign(itr->value.GetString(), itr->value.GetStringLength());
+                rsps.status = true;
+            }
+            else
+            {
+                rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+                if(itr->value.Accept(writer))
+                {
+                    rsps.response = buffer.GetString();
+                    rsps.status = true;
+                }
+                else
+                {
+                    rsps.response = "failed to serialize result from asset metadata service";
+                }
+            }
+        }
+    }
 
     // return response
     return rsps;
@@ -85,38 +177,29 @@ AmsLib::rsps_t AmsLib::request (EndpointObject::verb_t verb, const char* resourc
  *----------------------------------------------------------------------------*/
 int AmsLib::luaRequest(lua_State* L)
 {
-    // initialize response
-    rsps_t rsps = {
-        .code = EndpointObject::Bad_Request,
-        .response = NULL,
-        .size = 0
-    };
-
     try
     {
         // get parameters
-        const char* action = LuaObject::getLuaString(L, 1);
-        const char* resource = LuaObject::getLuaString(L, 2);
-        const char* data = LuaObject::getLuaString(L, 3, true, NULL);
-        const int timeout = LuaObject::getLuaInteger(L, 4, true, CurlLib::DATA_TIMEOUT);
+        const char* service_str = LuaObject::getLuaString(L, 1);
+        const char* parms = LuaObject::getLuaString(L, 2, true, NULL);
+        const int timeout = LuaObject::getLuaInteger(L, 3, true, SystemConfig::settings().requestTimeoutSec.value);
 
-        // translate verb
-        const EndpointObject::verb_t verb = EndpointObject::str2verb(action);
-        if(verb == EndpointObject::UNRECOGNIZED)
+        // get service
+        service_t service = str2service(service_str);
+        if(service == INVALID)
         {
-            throw RunTimeException(CRITICAL, RTE_FAILURE, "invalid action: %s", action);
+            throw RunTimeException(CRITICAL, RTE_FAILURE, "unsupported service: %s", service_str);
         }
 
         // make request
-        rsps = request(verb, resource, data, timeout);
-        if(rsps.code != EndpointObject::OK)
+        rsps_t rsps = request(service, parms, timeout);
+        if(!rsps.status)
         {
-            const char* errmsg = StringLib::find(rsps.response, "<p>");
-            throw RunTimeException(CRITICAL, RTE_FAILURE, "<%ld> %s", rsps.code, errmsg ? errmsg : rsps.response);
+            throw RunTimeException(CRITICAL, RTE_FAILURE, "%s", rsps.response.c_str());
         }
 
         // return successful response
-        lua_pushlstring(L, rsps.response, rsps.size);
+        lua_pushlstring(L, rsps.response.c_str(), rsps.response.size());
         lua_pushboolean(L, true);
     }
     catch(const RunTimeException& e)
@@ -125,9 +208,6 @@ int AmsLib::luaRequest(lua_State* L)
         lua_pushstring(L, e.what());
         lua_pushboolean(L, false);
     }
-
-    // cleanup
-    delete [] rsps.response;
 
     return 2;
 }

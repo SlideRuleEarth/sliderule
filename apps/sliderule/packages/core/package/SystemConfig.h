@@ -118,7 +118,6 @@ class SystemConfig: public FieldMap<Field>
         FieldElement<string>            cluster;
         FieldElement<string>            service;
         FieldElement<string>            domain;
-        FieldElement<string>            ams;
         FieldElement<string>            containerRegistry;
 
     private:

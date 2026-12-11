@@ -103,16 +103,6 @@ Resources:
       Role: !GetAtt AmsRole.Arn
       Description: CASALS1B Metadata
 
-  # USGS3DEP Lambda Function
-  Usgs3depLambda:
-    Type: AWS::Serverless::Function
-    Properties:
-      FunctionName: !Sub '${AWS::StackName}-usgs3dep'
-      MemorySize: 256 # MB
-      Handler: usgs3dep.lambda_main
-      Role: !GetAtt AmsRole.Arn
-      Description: 3DEP Metadata
-
   # IS2GT Lambda Function
   Is2gtLambda:
     Type: AWS::Serverless::Function
@@ -122,6 +112,16 @@ Resources:
       Handler: is2gt.lambda_main
       Role: !GetAtt AmsRole.Arn
       Description: ICESat-2 Ground Track Metadata
+
+  # USGS3DEP Lambda Function
+  Usgs3depLambda:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-usgs3dep'
+      MemorySize: 256 # MB
+      Handler: usgs3dep.lambda_main
+      Role: !GetAtt AmsRole.Arn
+      Description: 3DEP Metadata
 
   ############################
   # IAM Roles

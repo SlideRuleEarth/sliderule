@@ -36,9 +36,9 @@ def lambda_handler(event, db, routes):
         "db": db
     }
 
-    # route api
+    # route action to api
     try:
-        response["result"] = routes[event["api"]](event)
+        response["result"] = routes[event["action"]](event)
     except Exception as e:
         traceback.print_exc()
         response |= {'error': 'unhandled exception', 'error_description': f'{e}'}

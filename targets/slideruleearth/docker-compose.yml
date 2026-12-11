@@ -28,7 +28,6 @@ services:
       - CLUSTER=localhost
       - SERVICE=localhost
       - DOMAIN=localhost
-      - AMS=http://127.0.0.1:9082
       - CONTAINER_REGISTRY=742127912612.dkr.ecr.us-west-2.amazonaws.com
     labels:
       - autoheal=true

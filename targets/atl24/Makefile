@@ -76,7 +76,6 @@ test-docker-run:
 		-e CLUSTER=localhost \
 		-e SERVICE=localhost \
 		-e DOMAIN=localhost \
-		-e AMS=http://127.0.0.1:9082 \
 		-e CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
 		--name atl24 --rm \
 		$(CONTAINER_REGISTRY)/sliderule:runner \

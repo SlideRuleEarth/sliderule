@@ -52,27 +52,16 @@
 /*----------------------------------------------------------------------------
  * invoke - "ams-{base domain}-<name>"(<event>) --> response payload
  *----------------------------------------------------------------------------*/
-string LambdaFunction::invoke(const char* name, const char* event)
+string LambdaFunction::invoke(const char* name, const char* event, int timeout)
 {
-    // build function name; the stacks are named with the domain minus its
-    // top-level suffix (slideruleearth.io --> slideruleearth), see BASE_DOMAIN
-    const string& domain = SystemConfig::settings().domain.value;
-    if(domain.empty())
-    {
-        mlog(CRITICAL, "Unable to invoke lambda function <%s>: domain not set", name);
-        return string();
-    }
-    const string base_domain = domain.substr(0, domain.rfind('.'));
-    const FString function_name("ams-%s-%s", base_domain.c_str(), name);
-
     // setup AWS lambda client
     Aws::Client::ClientConfiguration config;
-    config.requestTimeoutMs = INVOKE_TIMEOUT_MS;
+    config.requestTimeoutMs = timeout * 1000;
     const Aws::Lambda::LambdaClient client(config);
 
     // build request
     Aws::Lambda::Model::InvokeRequest request;
-    request.SetFunctionName(function_name.c_str());
+    request.SetFunctionName(name);
     request.SetInvocationType(Aws::Lambda::Model::InvocationType::RequestResponse);
     const std::shared_ptr<Aws::IOStream> payload = Aws::MakeShared<Aws::StringStream>("LambdaFunction");
     *payload << event;
@@ -91,7 +80,7 @@ string LambdaFunction::invoke(const char* name, const char* event)
         // function errors (e.g. unhandled exceptions, timeouts) still return a payload describing the error
         if(!result.GetFunctionError().empty())
         {
-            mlog(CRITICAL, "Lambda function <%s> failed with %s: %s", function_name.c_str(), result.GetFunctionError().c_str(), response.str().c_str());
+            mlog(CRITICAL, "Lambda function <%s> failed with %s: %s", name, result.GetFunctionError().c_str(), response.str().c_str());
             return string();
         }
 
@@ -101,7 +90,7 @@ string LambdaFunction::invoke(const char* name, const char* event)
 
     // failure; return empty string
     const auto& error = outcome.GetError();
-    mlog(CRITICAL, "Failed to invoke lambda function <%s>: %s - %s", function_name.c_str(), error.GetExceptionName().c_str(), error.GetMessage().c_str());
+    mlog(CRITICAL, "Failed to invoke lambda function <%s>: %s - %s", name, error.GetExceptionName().c_str(), error.GetMessage().c_str());
     return string();
 }
 
@@ -114,8 +103,9 @@ int LambdaFunction::luaGet(lua_State* L)
     {
         const char* name = LuaObject::getLuaString(L, 1);
         const char* event = LuaObject::getLuaString(L, 2);
+        const int timeout = LuaObject::getLuaInteger(L, 3, true, SystemConfig::settings().requestTimeoutSec.value);
 
-        const string response = invoke(name, event);
+        const string response = invoke(name, event, timeout);
         if(!response.empty()) lua_pushstring(L, response.c_str());
         else lua_pushnil(L);
     }

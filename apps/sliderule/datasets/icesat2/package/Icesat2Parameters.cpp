@@ -229,51 +229,43 @@ void Icesat2Parameters::fromLua (lua_State* L, int index)
         if(geolocFields.correction.value == GeolocCorrFields::CONUS)
         {
             stages[STAGE_GEOLOC] = true;
-            const FString path("ATL03/geoloc_corr/%s", resource.value.c_str());
-            const AmsLib::rsps_t rsps = AmsLib::request(EndpointObject::GET, path.c_str(), NULL, timeout.value);
-            if(rsps.code == EndpointObject::OK)
+            const FString parms("{\"name\": \"%s\"}", resource.value.c_str());
+            const AmsLib::rsps_t rsps = AmsLib::request(AmsLib::ATL03, parms.c_str(), timeout.value);
+            if(rsps.status)
             {
-                if(rsps.size > 0)
+                try
                 {
-                    try
+                    rapidjson::Document json;
+                    json.Parse(rsps.response.c_str());
+                    for(int i = 0; i < GeolocCorrFields::NUM_BEAMS; i++)
                     {
-                        rapidjson::Document json;
-                        json.Parse(rsps.response);
-                        for(int i = 0; i < GeolocCorrFields::NUM_BEAMS; i++)
+                        const auto beam_itr = json.FindMember(GeolocCorrFields::beams[i]);
+                        if(beam_itr != json.MemberEnd() && beam_itr->value.IsObject())
                         {
-                            const auto beam_itr = json.FindMember(GeolocCorrFields::beams[i]);
-                            if(beam_itr != json.MemberEnd() && beam_itr->value.IsObject())
-                            {
-                                const auto get_double = [&](const char* key) -> double {
-                                    const auto itr = beam_itr->value.FindMember(key);
-                                    if(itr == beam_itr->value.MemberEnd() || !itr->value.IsNumber())
-                                    {
-                                        throw RunTimeException(CRITICAL, RTE_FAILURE, "missing or invalid %s for %s", key, GeolocCorrFields::beams[i]);
-                                    }
-                                    return itr->value.GetDouble();
-                                };
-                                geolocFields.N[i] = get_double("shift_N_m");
-                                geolocFields.E[i] = get_double("shift_E_m");
-                                geolocFields.U[i] = get_double("shift_U_m");
-                                geolocFields.provided[i] = true;
-                            }
+                            const auto get_double = [&](const char* key) -> double {
+                                const auto itr = beam_itr->value.FindMember(key);
+                                if(itr == beam_itr->value.MemberEnd() || !itr->value.IsNumber())
+                                {
+                                    throw RunTimeException(CRITICAL, RTE_FAILURE, "missing or invalid %s for %s", key, GeolocCorrFields::beams[i]);
+                                }
+                                return itr->value.GetDouble();
+                            };
+                            geolocFields.N[i] = get_double("shift_N_m");
+                            geolocFields.E[i] = get_double("shift_E_m");
+                            geolocFields.U[i] = get_double("shift_U_m");
+                            geolocFields.provided[i] = true;
                         }
                     }
-                    catch(const std::exception& e)
-                    {
-                        mlog(CRITICAL, "Failed to parse AMS geolocation correction response <%s>: %s", e.what(), rsps.response);
-                    }
                 }
-                else
+                catch(const std::exception& e)
                 {
-                    mlog(CRITICAL, "Empty response from AMS geolocation correction");
+                    mlog(CRITICAL, "Failed to parse AMS geolocation correction response <%s>: %s", e.what(), rsps.response.c_str());
                 }
             }
             else
             {
-                mlog(CRITICAL, "Failed in request to AMS geolocation correction: %ld", rsps.code);
+                mlog(CRITICAL, "Failed in request to AMS geolocation correction");
             }
-            delete [] rsps.response;
         }
         else if(geolocFields.correction.value == GeolocCorrFields::MANUAL)
         {

@@ -54,10 +54,19 @@ class AmsLib
          *--------------------------------------------------------------------*/
 
         typedef struct {
-            long code;
-            const char* response;
-            int size;
+            bool status;
+            string response;
         } rsps_t;
+
+        typedef enum {
+            INVALID     = -1,
+            ATL03       = 0,
+            ATL13       = 1,
+            ATL24       = 2,
+            CASALS1B    = 3,
+            IS2GT       = 4,
+            USGS3DEP    = 5
+        } service_t;
 
         /*--------------------------------------------------------------------
          * Methods
@@ -65,8 +74,9 @@ class AmsLib
 
         static void             init                (void);
         static void             deinit              (void);
-
-        static rsps_t           request             (EndpointObject::verb_t verb, const char* resource, const char* data, int timeout);
+        static service_t        str2service         (const char* str);
+        static const char*      service2name        (service_t service);
+        static rsps_t           request             (service_t service, const char* parms, int timeout);
         static int              luaRequest          (lua_State* L);
 };
 
