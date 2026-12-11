@@ -1,6 +1,6 @@
 type: object
 properties:
-  api:
+  action:
     type: string
     enum: [info]
   id:
@@ -8,5 +8,5 @@ properties:
     description: The granule ID
     example: USGS_1M_10_x56y524_WA_KingCounty_2021_B21
 required:
-  - api
+  - action
   - id

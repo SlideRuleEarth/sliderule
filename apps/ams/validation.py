@@ -1,7 +1,7 @@
 #
 # OpenAPI validation of the AMS lambda functions; used only by the pytests
 #
-#   Each lambda invocation is described in openapi/openapi.yml as a POST to /{function}/{api}
+#   Each lambda invocation is described in openapi/openapi.yml as a POST to /{function}/{action}
 #   whose body is the invocation event and whose response is the payload returned by the function.
 #
 
@@ -26,7 +26,7 @@ def validate(function, handler):
     @wraps(handler)
     def wrapper(event, context=None):
         # --- Validate request ---
-        openapi_request = MockRequest(HOST_URL, "post", f'/{function}/{event.get("api")}', data=json.dumps(event).encode())
+        openapi_request = MockRequest(HOST_URL, "post", f'/{function}/{event.get("action")}', data=json.dumps(event).encode())
         try:
             openapi.validate_request(openapi_request)
         except Exception:

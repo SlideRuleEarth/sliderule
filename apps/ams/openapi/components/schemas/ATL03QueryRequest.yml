@@ -1,6 +1,6 @@
 type: object
 properties:
-  api:
+  action:
     type: string
     enum: [query]
   granule:
@@ -11,5 +11,5 @@ properties:
       best-effort basis to the corresponding ATL03 granule name.
     example: ATL03_20181014113520_02420106_007_01.h5
 required:
-  - api
+  - action
   - granule

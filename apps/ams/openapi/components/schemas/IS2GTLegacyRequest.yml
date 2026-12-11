@@ -1,6 +1,6 @@
 type: object
 properties:
-  api:
+  action:
     type: string
     enum: [legacy]
   lon:
@@ -25,7 +25,7 @@ properties:
       - miles
     default: km
 required:
-  - api
+  - action
   - lon
   - lat
   - r

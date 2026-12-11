@@ -1,6 +1,6 @@
 type: object
 properties:
-  api:
+  action:
     type: string
     enum: [info]
   name:
@@ -8,5 +8,5 @@ properties:
     description: The granule name
     example: ATL24_20181014001920_02350103_007_01_003_01.h5
 required:
-  - api
+  - action
   - name

@@ -1,6 +1,6 @@
 def test_find(query):
     data = query("is2gt", {
-        "api": "query",
+        "action": "query",
         "lon": -105.0,
         "lat": 39.5,
         "r": 20,
@@ -11,7 +11,7 @@ def test_find(query):
 
 def test_legacy(query):
     data = query("is2gt", {
-        "api": "legacy",
+        "action": "legacy",
         "lon": -105.0, "lat": 39.5, "r": 20, "u": "miles",
     })
     assert data["state"]

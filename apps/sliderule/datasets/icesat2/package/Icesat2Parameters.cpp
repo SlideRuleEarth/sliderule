@@ -229,7 +229,7 @@ void Icesat2Parameters::fromLua (lua_State* L, int index)
         if(geolocFields.correction.value == GeolocCorrFields::CONUS)
         {
             stages[STAGE_GEOLOC] = true;
-            const FString parms("{\"name\": \"%s\"}", resource.value.c_str());
+            const FString parms("{\"action\": \"query\", \"granule\": \"%s\"}", resource.value.c_str());
             const AmsLib::rsps_t rsps = AmsLib::request(AmsLib::ATL03, parms.c_str(), timeout.value);
             if(rsps.status)
             {

@@ -1,8 +1,8 @@
 type: object
 description: >
-  All fields other than `api` are optional. Filters are combined with AND logic.
+  All fields other than `action` are optional. Filters are combined with AND logic.
 properties:
-  api:
+  action:
     type: string
     enum: [query]
   poly:
@@ -19,4 +19,4 @@ properties:
     description: End time filter (ISO 8601 format)
     example: '2023-12-31T23:59:59Z'
 required:
-  - api
+  - action

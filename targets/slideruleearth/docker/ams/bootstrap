@@ -1,0 +1,3 @@
+#!/bin/sh
+# started by /lambda-entrypoint.sh in the lambda base image, which sets _HANDLER from the image command
+exec /app/.pixi/envs/prod/bin/python -m awslambdaric "$_HANDLER"

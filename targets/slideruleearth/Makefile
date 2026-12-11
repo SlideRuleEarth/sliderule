@@ -63,7 +63,8 @@
 #       The user must be logged into the AWS Elastic Container Registry
 #   - Pixi
 #		The Python client tests run in the `dev` pixi environment defined in clients/python/pyproject.toml
-#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml;
+#		The AMS runs and is tested in the pixi environments defined in apps/ams/pixi.toml; the lambda container
+#		image is built from the checked in apps/ams/pixi.lock, which `make ams-lock` updates
 #		The authenticator, email, provisioner, and runner tests run in the pixi environment in each app's directory
 #		The documentation is built in the pixi environment defined in docs/pixi.toml
 #		The PySR docker image is built from the checked in apps/pysr/pixi.lock, which `make pysr-lock` updates
@@ -141,6 +142,7 @@ NODE_CAPACITY ?= 1
 TTL ?= 60
 
 AMS_STACKNAME = ams-$(BASE_DOMAIN)
+AMS_SERVICES = atl03 atl13 atl24 casals1b is2gt usgs3dep
 AUTHENTICATOR_STACKNAME = authenticator-$(BASE_DOMAIN)
 PROVISIONER_STACKNAME = provisioner-$(BASE_DOMAIN)
 RUNNER_STACKNAME = runner-$(BASE_DOMAIN)
@@ -156,7 +158,6 @@ PROVISIONER_HOSTNAME = provisioner.$(DOMAIN)
 RUNNER_HOSTNAME = runner.$(DOMAIN)
 DOCUMENTATION_HOSTNAME = docs.$(DOMAIN)
 
-AMS_ZIPFILE = $(AMS_STACKNAME).zip
 AUTHENTICATOR_ZIPFILE = $(AUTHENTICATOR_STACKNAME).zip
 PROVISIONER_ZIPFILE = $(PROVISIONER_STACKNAME).zip
 RUNNER_ZIPFILE = $(RUNNER_STACKNAME).zip
@@ -416,14 +417,12 @@ cluster-docker: ## build all cluster docker images
 	make ilb-docker
 	make monitor-docker
 	make monitor-agent-docker
-	make ams-docker
 
 cluster-docker-push: ## push all cluster images to container registries (and docker compose files to S3)
 	docker push $(CONTAINER_REGISTRY)/sliderule:$(VERSION)
 	docker push $(CONTAINER_REGISTRY)/ilb:$(VERSION)
 	docker push $(CONTAINER_REGISTRY)/monitor:$(VERSION)
 	docker push $(CONTAINER_REGISTRY)/monitor-agent:$(VERSION)
-	docker push $(CONTAINER_REGISTRY)/ams:$(VERSION)
 
 cluster-deploy-candidate: ## deploy candidate public cluster
 	@echo "Deploying cluster <$(PUBLIC_CLUSTER)-$(TIMESTAMP)>"
@@ -458,7 +457,26 @@ cluster-direct-resources: ## list resources associated with cluster that are pre
 # AMS Targets
 ########################
 
-ams-create:  ## creates the lambda recorder functions
+ams-lock: ## update dependencies of ams
+	cd $(ROOT)/apps/ams && pixi update
+
+ams-docker: ## build ams lambda container image; uses VERSION
+	-rm -Rf $(AMS_STAGE_DIR)
+	mkdir -p $(AMS_STAGE_DIR)/ams
+	cp docker/ams/Dockerfile.aarch64 $(AMS_STAGE_DIR)/Dockerfile
+	cp docker/ams/bootstrap $(AMS_STAGE_DIR)
+	cp $(ROOT)/apps/ams/pixi.toml $(ROOT)/apps/ams/pixi.lock $(AMS_STAGE_DIR)
+	cp $(ROOT)/apps/ams/*.py $(AMS_STAGE_DIR)/ams
+	# lambda functions are arm64 (see ams.yml) regardless of the build host, and lambda rejects images with provenance attestations
+	cd $(AMS_STAGE_DIR) && docker build $(DOCKEROPTS) --platform linux/arm64 --provenance=false -t $(CONTAINER_REGISTRY)/ams:$(VERSION) .
+
+ams-docker-push: ## push ams lambda container image; uses VERSION
+	docker push $(CONTAINER_REGISTRY)/ams:$(VERSION)
+
+ams-run: ## run ams lambda container image locally (runtime interface emulator on port 9000); uses VERSION, HANDLER
+	docker run --rm -p 9000:8080 --platform linux/arm64 $(CONTAINER_REGISTRY)/ams:$(VERSION) $(HANDLER)
+
+ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses VERSION
 	aws cloudformation create-stack \
 		--stack-name 	$(AMS_STACKNAME) \
 		--template-body file://$(ROOT)/apps/ams/ams.yml \
@@ -469,16 +487,18 @@ ams-create:  ## creates the lambda recorder functions
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
 						ParameterKey=ProjectFolder,ParameterValue=$(PROJECT_FOLDER) \
 						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
-						ParameterKey=LambdaZipFile,ParameterValue=$(PROJECT_FOLDER)/$(AMS_ZIPFILE)
+						ParameterKey=ImageUri,ParameterValue=$(CONTAINER_REGISTRY)/ams:$(VERSION)
 	aws cloudformation wait stack-create-complete --stack-name $(AMS_STACKNAME)
 
 ams-describe: ## status the creation/deletion of the ams functions
 	aws cloudformation describe-stack-events --stack-name $(AMS_STACKNAME)
 
 ams-delete: ## deletes the lambda ams functions
-	aws athena delete-work-group --work-group $(AMS_STACKNAME)-workgroup --recursive-delete-option
 	aws cloudformation delete-stack --stack-name $(AMS_STACKNAME)
 	aws cloudformation wait stack-delete-complete --stack-name $(AMS_STACKNAME)
+
+ams-update: ams-docker ams-docker-push ## updates the lambda ams functions; uses VERSION
+	for service in $(AMS_SERVICES); do aws lambda update-function-code --function-name $(AMS_STACKNAME)-$$service --image-uri $(CONTAINER_REGISTRY)/ams:$(VERSION) > /dev/null || exit 1; done
 
 ams-test: ## run ams tests
 	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)

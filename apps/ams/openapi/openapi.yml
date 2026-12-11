@@ -9,15 +9,15 @@ info:
     invoked directly through the AWS Lambda Invoke API; there is no HTTP endpoint.
     Access is controlled by IAM (`lambda:InvokeFunction` on the function).
 
-    Each path in this document has the form `/{function}/{api}`. The function is
-    deployed as `{stack}-{function}`, and the api is selected by the `api` field of
+    Each path in this document has the form `/{function}/{action}`. The function is
+    deployed as `{stack}-{function}`, and the action is selected by the `action` field of
     the invocation event. The request body is the event and the response is the
     payload returned by the function. For example:
 
     ```
     aws lambda invoke --function-name {stack}-atl24 \
         --cli-binary-format raw-in-base64-out \
-        --payload '{"api": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"}' \
+        --payload '{"action": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"}' \
         response.json
     ```
 
@@ -33,7 +33,7 @@ servers:
   - url: /
     description: >
       Direct invocation of the AMS Lambda functions; there is no HTTP server, and each
-      path stands for the function `{stack}-{function}` invoked with `{"api": "{api}"}`
+      path stands for the function `{stack}-{function}` invoked with `{"action": "{action}"}`
 
 paths:
   /atl03/query:

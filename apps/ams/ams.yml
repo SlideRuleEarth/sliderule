@@ -18,7 +18,7 @@ Parameters:
     Type: String
   ProjectPublicBucket:
     Type: String
-  LambdaZipFile:
+  ImageUri:
     Type: String
 
 Globals:
@@ -28,13 +28,9 @@ Globals:
   ############################
 
   Function:
-    Runtime: python3.13
     Timeout: 120 # 2 minutes
     Architectures:
       - arm64
-    CodeUri:
-      Bucket: !Ref ProjectBucket
-      Key: !Ref LambdaZipFile
     LoggingConfig:
       LogGroup: !Ref AmsLogGroup
     Environment:
@@ -45,7 +41,6 @@ Globals:
         PROJECT_BUCKET: !Ref ProjectBucket
         PROJECT_FOLDER: !Ref ProjectFolder
         PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
-        LAMBDA_ZIP_FILE: !Ref LambdaZipFile
 
 Resources:
 
@@ -69,7 +64,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-atl03'
       MemorySize: 128 # MB
-      Handler: atl03.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["atl03.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: ATL03 Metadata
 
@@ -79,7 +77,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-atl13'
       MemorySize: 2048 # 2 GB
-      Handler: atl13.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["atl13.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: ATL13 Metadata
 
@@ -89,7 +90,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-atl24'
       MemorySize: 512 # MB
-      Handler: atl24.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["atl24.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: ATL24 Metadata
 
@@ -99,7 +103,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-casals1b'
       MemorySize: 128 # MB
-      Handler: casals1b.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["casals1b.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: CASALS1B Metadata
 
@@ -109,7 +116,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-is2gt'
       MemorySize: 2048 # MB
-      Handler: is2gt.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["is2gt.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: ICESat-2 Ground Track Metadata
 
@@ -119,7 +129,10 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-usgs3dep'
       MemorySize: 256 # MB
-      Handler: usgs3dep.lambda_main
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: ["usgs3dep.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: 3DEP Metadata
 

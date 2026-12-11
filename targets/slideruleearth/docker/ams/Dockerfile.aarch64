@@ -1,0 +1,34 @@
+#
+# Build stage: install the locked python environment with pixi
+#
+FROM ghcr.io/prefix-dev/pixi:0.85.0 AS build
+
+# install python dependencies from the checked in lock file
+WORKDIR /app
+COPY pixi.toml pixi.lock ./
+RUN pixi install --locked --environment prod
+
+# install the duckdb extensions used by the ams; at runtime the lambda filesystem
+# is read-only (other than /tmp) so they cannot be installed on demand
+RUN mkdir -p /opt/duckdb && HOME=/opt/duckdb /app/.pixi/envs/prod/bin/python -c "import duckdb; duckdb.install_extension('httpfs'); duckdb.install_extension('spatial')"
+
+#
+# Runtime stage: lambda base image (includes the runtime interface emulator for local testing)
+#
+FROM public.ecr.aws/lambda/provided:al2023
+
+# python environment (must keep the same path it was installed to)
+COPY --from=build /app/.pixi/envs/prod /app/.pixi/envs/prod
+
+# duckdb extensions (duckdb looks for them in $HOME/.duckdb/extensions)
+COPY --from=build /opt/duckdb /opt/duckdb
+ENV HOME=/opt/duckdb
+
+# runtime bootstrap; runs the handler named by the image command (see ImageConfig in ams.yml)
+COPY bootstrap /var/runtime/bootstrap
+
+# install python application
+COPY ams/*.py ${LAMBDA_TASK_ROOT}/
+
+# default handler
+CMD ["atl03.lambda_main"]
