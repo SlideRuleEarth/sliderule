@@ -89,17 +89,6 @@ services:
       start_period: 60s
     labels:
       - autoheal=true
-  ams:
-    image: $CONTAINER_REGISTRY/ams:$VERSION
-    container_name: ams
-    network_mode: host
-    restart: always
-    pull_policy: if_not_present
-    entrypoint: /docker-entrypoint.sh
-    volumes:
-      - /data:/data
-    labels:
-      - autoheal=true
   monitor-agent:
     image: $CONTAINER_REGISTRY/monitor-agent:$VERSION
     container_name: monitor-agent

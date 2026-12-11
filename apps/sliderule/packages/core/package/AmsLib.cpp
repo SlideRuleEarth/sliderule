@@ -74,7 +74,7 @@ AmsLib::service_t AmsLib::str2service (const char* str)
     else if(StringLib::match(str, "ATL24")) return ATL24;
     else if(StringLib::match(str, "CASALS1B")) return CASALS1B;
     else if(StringLib::match(str, "IS2GT")) return IS2GT;
-    else if(StringLib::match(str, "USGS3DEP")) return USGS3DEP;
+    else if(StringLib::match(str, "3DEP1M")) return USGS3DEP; // note name difference
     else return INVALID;
 }
 

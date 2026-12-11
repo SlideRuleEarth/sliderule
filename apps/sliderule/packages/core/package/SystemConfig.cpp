@@ -151,7 +151,6 @@ SystemConfig::SystemConfig(void):
         {"cluster",                     &cluster,                   "Name of the cluster the server belongs to"},
         {"service",                     &service,                   "Orchestrator service the node registers to"},
         {"domain",                      &domain,                    "Domain name associated with the intelligent load balancer the server is registered with"},
-        {"ams",                         &ams,                       "URL of the Asset Metadata Service application"},
         {"container_registry",          &containerRegistry,         "Name of the Docker container registry used by the SlideRule application"}
     })
 {

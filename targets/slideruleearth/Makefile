@@ -483,7 +483,7 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 	aws cloudformation create-stack \
 		--stack-name 	$(AMS_STACKNAME) \
 		--template-body file://$(ROOT)/apps/ams/ams.yml \
-		--capabilities 	CAPABILITY_NAMED_IAM \
+		--capabilities 	CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
 		--region 		$(AWS_REGION) \
 		--parameters	ParameterKey=EnvironmentVersion,ParameterValue=$(ENVVER) \
 						ParameterKey=Domain,ParameterValue=$(DOMAIN) \
