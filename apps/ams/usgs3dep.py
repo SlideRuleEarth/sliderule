@@ -1,7 +1,17 @@
+import os
+import json
+import urllib.request
 import duckdb
 import dbutils
 from ams import *
 from datetime import datetime, date
+
+# ###############################
+# Constants
+# ###############################
+
+CATALOG_RELEASES_URL = "https://api.github.com/repos/uw-cryo/stac-3dep-1m/releases/latest"
+CATALOG_ASSET_NAME = "catalog.parquet"
 
 # ###############################
 # Cached
@@ -70,6 +80,46 @@ def info_api(event):
             row[col] = py_val
     return row
 
+def generate_api(event):
+    db_file = "/tmp/3dep.db"
+    # find latest release of catalog
+    with urllib.request.urlopen(CATALOG_RELEASES_URL) as response:
+        release = json.load(response)
+    asset = next(a for a in release["assets"] if a["name"] == CATALOG_ASSET_NAME)
+    input_parquet_file = f'/tmp/3dep_catalog_{release["tag_name"]}.parquet'
+    # download catalog
+    print(f'Downloading {asset["browser_download_url"]} to {input_parquet_file}')
+    urllib.request.urlretrieve(asset["browser_download_url"], input_parquet_file)
+    # create duckdb database file (geoparquet geometry column is read natively as GEOMETRY)
+    print(f'Creating duckdb database {db_file}')
+    if os.path.exists(db_file):
+        os.remove(db_file)
+    db = duckdb.connect(db_file)
+    db.execute(f"""
+        LOAD spatial;
+        SET TimeZone = 'UTC';
+
+        CREATE TABLE "3depdb" AS
+        SELECT
+            id,
+            "proj:transform",
+            assets,
+            collection,
+            "proj:code",
+            "proj:bbox",
+            "proj:shape",
+            bbox,
+            CAST(geometry AS GEOMETRY) AS geometry,
+            CAST(start_datetime AS TIMESTAMP) AS start_datetime,
+            CAST(end_datetime AS TIMESTAMP) AS end_datetime
+        FROM read_parquet('{input_parquet_file}');
+
+        CREATE INDEX idx_id ON "3depdb"(id);
+        CREATE INDEX idx_geom ON "3depdb" USING RTREE(geometry);
+    """)
+    db.close()
+    return {"release": release["tag_name"], "catalog": input_parquet_file, "db": db_file}
+
 # ###############################
 # Lambda
 # ###############################
@@ -77,5 +127,6 @@ def info_api(event):
 def lambda_main(event, context):
     return lambda_handler(event, USGS3DEP_DB, {
         "query": query_api,
-        "info": info_api
+        "info": info_api,
+        "generate": generate_api
     })
