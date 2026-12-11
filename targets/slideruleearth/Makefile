@@ -473,6 +473,9 @@ ams-docker: ## build ams lambda container image; uses VERSION
 ams-docker-push: ## push ams lambda container image; uses VERSION
 	docker push $(CONTAINER_REGISTRY)/ams:$(VERSION)
 
+ams-update: ams-docker ams-docker-push ## updates the lambda ams functions; uses VERSION
+	for service in $(AMS_SERVICES); do aws lambda update-function-code --function-name $(AMS_STACKNAME)-$$service --image-uri $(CONTAINER_REGISTRY)/ams:$(VERSION) > /dev/null || exit 1; done
+
 ams-run: ## run ams lambda container image locally (runtime interface emulator on port 9000); uses VERSION, HANDLER
 	docker run --rm -p 9000:8080 --platform linux/arm64 $(CONTAINER_REGISTRY)/ams:$(VERSION) $(HANDLER)
 
@@ -496,9 +499,6 @@ ams-describe: ## status the creation/deletion of the ams functions
 ams-delete: ## deletes the lambda ams functions
 	aws cloudformation delete-stack --stack-name $(AMS_STACKNAME)
 	aws cloudformation wait stack-delete-complete --stack-name $(AMS_STACKNAME)
-
-ams-update: ams-docker ams-docker-push ## updates the lambda ams functions; uses VERSION
-	for service in $(AMS_SERVICES); do aws lambda update-function-code --function-name $(AMS_STACKNAME)-$$service --image-uri $(CONTAINER_REGISTRY)/ams:$(VERSION) > /dev/null || exit 1; done
 
 ams-test: ## run ams tests
 	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
@@ -928,7 +928,7 @@ release: ## tag and release sliderule; needs RELEASE
 	make cluster-docker VERSION=latest
 	make cluster-docker-push VERSION=latest
 
-release-full: sliderule-buildenv-docker ams-lock pysr-lock release ## full release including updating all environments; needs RELEASE
+release-full: sliderule-buildenv-docker pysr-lock release ## full release including updating all environments; needs RELEASE
 
 ########################
 # Clean Up Targets
