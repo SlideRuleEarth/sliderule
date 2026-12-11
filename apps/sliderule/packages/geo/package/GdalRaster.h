@@ -196,6 +196,7 @@ class GdalRaster
 
         void        readPixel            (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        resamplePixel        (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
+        void        interpolatePixel     (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        computeZonalStats    (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        computeSlopeAspect   (const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample);
         void        createTransform      (void);
@@ -207,6 +208,8 @@ class GdalRaster
 
         void        map2pixel            (double mapx, double mapy, int& x, int& y);
         void        map2pixel            (const OGRPoint* poi, int& x, int& y) { map2pixel(poi->getX(), poi->getY(), x, y); }
+        void        map2pixel            (double mapx, double mapy, double& px, double& py);
+        void        map2pixel            (const OGRPoint* poi, double& px, double& py) { map2pixel(poi->getX(), poi->getY(), px, py); }
         void        pixel2map            (int x, int y, double& mapx, double& mapy);
 
         static void s3sleep              (void) {std::this_thread::sleep_for(std::chrono::milliseconds(50));}
