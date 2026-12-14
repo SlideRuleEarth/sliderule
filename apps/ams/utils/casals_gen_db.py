@@ -2,8 +2,6 @@ import os
 import sys
 import time
 import argparse
-import tempfile
-import duckdb
 import boto3
 import numpy as np
 import geopandas as gpd
@@ -19,7 +17,9 @@ parser.add_argument('--url',            type=str,               default="s3://ca
 parser.add_argument('--filename',       type=str,               default=None) # "lidar/2024-11-12/casals_l1b_20241112T163941_001_02.h5"
 parser.add_argument('--search_mask',    type=str,               default="/data/casals1b.geojson")
 parser.add_argument('--tile_size',      type=int,               default=10000) # 10km
-parser.add_argument('--db_file',        type=str,               default="/data/casals1b.db")
+parser.add_argument('--collection_file', type=str,              default="/data/casals1b_collection.csv")
+parser.add_argument('--bucket',         type=str,               default="sliderule") # destination of the search mask and collection file
+parser.add_argument('--folder',         type=str,               default="cf/ams")
 parser.add_argument('--domain',         type=str,               default="slideruleearth.io")
 parser.add_argument('--organization',   type=str,               default="sliderule")
 parser.add_argument('--desired_nodes',  type=int,               default=None)
@@ -115,39 +115,23 @@ tiles_gdf.to_file(args.search_mask, driver="GeoJSON")
 print(f'completed in {time.perf_counter() - start_time:.2f} seconds')
 
 # -------------------------------------------
-# create database files
+# write collection file
 # -------------------------------------------
 
-# create parquet database file
-parquet_file = tempfile.mktemp() + ".parquet"
-display(f'Writing parquet file {parquet_file} of collection... ')
+# geometry is written as full precision WKT; the casals1b generate gateway api builds the database from this file
+display(f'Writing collection file {args.collection_file}... ')
 start_time = time.perf_counter()
-collection_gdf.to_parquet(parquet_file, index=True)
+collection_gdf.to_wkt(rounding_precision=-1).to_csv(args.collection_file, index=False)
 print(f'completed in {time.perf_counter() - start_time:.2f} seconds')
 
-# create duckdb database file
-try:
-    os.remove(args.db_file)
-    display(f'Replacing duckdb database {args.db_file}... ')
-except:
-    display(f'Creating duckdb database {args.db_file}... ')
-start_time = time.perf_counter()
-db = duckdb.connect(args.db_file)
-db.execute(f"""
-    INSTALL spatial;
-    LOAD spatial;
-    CREATE TABLE casals1bdb AS
-    SELECT
-        * EXCLUDE (begin_time),
-        CAST(begin_time AS TIMESTAMP) AS begin_time
-    FROM '{parquet_file}'
-    ORDER BY begin_time;
-    CREATE INDEX idx_begin_time ON casals1bdb(begin_time);
-    CREATE INDEX idx_granule ON casals1bdb(granule);
-    CREATE INDEX idx_geom ON casals1bdb USING RTREE(geometry);
-""")
-print(f'completed in {time.perf_counter() - start_time:.2f} seconds')
+# -------------------------------------------
+# upload files
+# -------------------------------------------
 
-# display structure of duckdb database
-df = db.execute("DESCRIBE casals1bdb").fetchdf()
-print(df)
+s3 = boto3.client("s3")
+for filename in [args.search_mask, args.collection_file]:
+    key = f"{args.folder.strip('/')}/{os.path.basename(filename)}"
+    display(f'Uploading {filename} to s3://{args.bucket}/{key}... ')
+    start_time = time.perf_counter()
+    s3.upload_file(filename, args.bucket, key)
+    print(f'completed in {time.perf_counter() - start_time:.2f} seconds')

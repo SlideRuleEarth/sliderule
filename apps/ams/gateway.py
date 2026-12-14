@@ -10,6 +10,7 @@ from ams import *
 import usgs3dep
 import atl03
 import atl24
+import casals1b
 import is2gt
 
 # ###############################
@@ -30,6 +31,7 @@ GATEWAY_APIS = {
     "generate_3dep": usgs3dep.generate_gateway_api,
     "generate_atl03": atl03.generate_gateway_api,
     "generate_atl24": atl24.generate_gateway_api,
+    "generate_casals1b": casals1b.generate_gateway_api,
     "generate_is2gt": is2gt.generate_gateway_api
 }
 
