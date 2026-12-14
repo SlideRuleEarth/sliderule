@@ -27,8 +27,6 @@ Parameters:
     Type: String
   CorsAllowOrigins:
     Type: CommaDelimitedList
-  HostedZoneId:
-    Type: String
   CertificateArn:
     Type: String
   AlertStream:

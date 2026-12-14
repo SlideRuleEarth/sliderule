@@ -48,7 +48,7 @@ ENVIRONMENT_VERSION = os.environ.get('ENVIRONMENT_VERSION')
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL')
 FEDERATED_S3_ACCESS_ARN = os.environ.get('FEDERATED_S3_ACCESS_ARN')
 
-SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule','monitor']
+SYSTEM_KEYWORDS = ['login','provisioner','client','recorder','runner','sliderule','monitor','ams']
 
 MIN_TTL = 15 # minutes, for autoshutdown
 

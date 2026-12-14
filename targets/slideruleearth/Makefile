@@ -153,6 +153,7 @@ DOCUMENTATION_STACKNAME = documentation-$(BASE_DOMAIN)
 RECORDER_STACKNAME = recorder
 TESTRUNNER_STACKNAME = testrunner
 
+AMS_HOSTNAME = ams.$(DOMAIN)
 AUTHENTICATOR_HOSTNAME = login.$(DOMAIN)
 PROVISIONER_HOSTNAME = provisioner.$(DOMAIN)
 RUNNER_HOSTNAME = runner.$(DOMAIN)
@@ -490,6 +491,10 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
 						ParameterKey=ProjectFolder,ParameterValue=$(PROJECT_FOLDER) \
 						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
+						ParameterKey=AuthenticatorHostname,ParameterValue=$(AMS_HOSTNAME) \
+						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
+						ParameterKey=CorsAllowOrigins,ParameterValue=$(CORS_ALLOW_ORIGINS) \
+						ParameterKey=JwtIssuer,ParameterValue=$(JWT_ISSUER) \
 						ParameterKey=ImageUri,ParameterValue=$(CONTAINER_REGISTRY)/ams:$(VERSION)
 	aws cloudformation wait stack-create-complete --stack-name $(AMS_STACKNAME)
 
@@ -556,7 +561,6 @@ authenticator-create: authenticator-build  ## creates the lambda authenticator f
 		--region 		$(AWS_REGION) \
 		--parameters	ParameterKey=Domain,ParameterValue=$(DOMAIN) \
 						ParameterKey=AuthenticatorHostname,ParameterValue=$(AUTHENTICATOR_HOSTNAME) \
-						ParameterKey=HostedZoneId,ParameterValue=$(HOSTED_ZONE_ID) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=TrustedRedirectHosts,ParameterValue=$(TRUSTED_REDIRECT_HOSTS) \
 						ParameterKey=CorsAllowOrigins,ParameterValue=$(CORS_ALLOW_ORIGINS) \
@@ -629,7 +633,6 @@ provisioner-create: provisioner-build ## creates the lambda provisioner function
 						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
 						ParameterKey=ContainerRegistry,ParameterValue=$(CONTAINER_REGISTRY) \
 						ParameterKey=CorsAllowOrigins,ParameterValue=$(CORS_ALLOW_ORIGINS) \
-						ParameterKey=HostedZoneId,ParameterValue=$(HOSTED_ZONE_ID) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=AlertStream,ParameterValue=$(ALERT_STREAM) \
 						ParameterKey=TelemetryStream,ParameterValue=$(TELEMETRY_STREAM) \

@@ -37,7 +37,7 @@ ALLOWED_SCOPES = {
     "guest":        {"sliderule:access"},
     "affiliate":    {"sliderule:access", "provisioner:access"},
     "member":       {"sliderule:access", "provisioner:access", "runner:access", "monitor:access"},
-    "developer":    {"sliderule:access", "provisioner:access", "runner:access", "monitor:access", "sliderule:admin"},
+    "developer":    {"sliderule:access", "provisioner:access", "runner:access", "monitor:access", "ams:access", "sliderule:admin"},
 }
 
 # Default maximum nodes for org roles
@@ -620,6 +620,8 @@ def generate_audience_list(clusters, org_roles, scope):
         audiences.append('runner')
     if 'monitor:access' in scope: # access to cluster monitor
         audiences.append('monitor')
+    if 'ams:access' in scope: # access to asset metadata system
+        audiences.append('ams')
     if 'sliderule:access' in scope: # access to cluster
         audiences.append('sliderule') # anyone with cluster access can use clusters deployed with IsPublic
         if clusters: # all members can access services at subdomains tied to these clusters
