@@ -3,14 +3,6 @@ import dbutils
 from ams import *
 
 # ###############################
-# Cached
-# ###############################
-
-# open database
-db = duckdb.connect(ATL13_DB, read_only=True)
-db.execute("LOAD spatial;")
-
-# ###############################
 # Local Functions
 # ###############################
 
@@ -92,7 +84,7 @@ def _query_multiple(db, data):
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
 
     # perform single lake query
     for query in [_query_by_refid, _query_by_name, _query_by_coord]:
@@ -127,6 +119,6 @@ def query_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, ATL13_DB, {
+    return lambda_handler(event, "atl13r7", {
         "query": query_api
     })

@@ -3,18 +3,10 @@ import dbutils
 from ams import *
 
 # ###############################
-# Cached
-# ###############################
-
-# open database
-db = duckdb.connect(IS2GT_DB, read_only=True)
-db.execute("LOAD spatial;")
-
-# ###############################
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
     state = {'WHERE': False}
     table = db.execute(f"""
         SELECT
@@ -32,7 +24,7 @@ def query_api(event):
     times = [t.as_py().isoformat() + "Z" for t in table.column("time")]
     return {"hits": hits, "time": times, "lon": lon, "lat": lat}
 
-def legacy_api(event):
+def legacy_api(event, db):
     data = {k: event[k] for k in ("lon", "lat", "r", "u") if k in event} # radius search only
     state = {'WHERE': False}
     table = db.execute(f"""
@@ -56,7 +48,7 @@ def legacy_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, IS2GT_DB, {
+    return lambda_handler(event, "is2gt", {
         "query": query_api,
         "legacy": legacy_api
     })

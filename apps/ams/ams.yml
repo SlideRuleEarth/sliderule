@@ -41,6 +41,7 @@ Globals:
         PROJECT_BUCKET: !Ref ProjectBucket
         PROJECT_FOLDER: !Ref ProjectFolder
         PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
+        MANIFEST_TABLE: !Sub '${AWS::StackName}-manifest'
 
 Resources:
 
@@ -186,3 +187,36 @@ Resources:
                 Action: "s3:PutObject"
                 Resource:
                   - !Sub "arn:aws:s3:::${ProjectPublicBucket}/${AWS::StackName}/*"
+        - PolicyName: !Sub "${AWS::StackName}-DynamoDBAccessPolicy"
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource: !GetAtt ManifestTable.Arn
+
+  ############################
+  # Database
+  ############################
+
+  # DynamoDB Table
+  ManifestTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-manifest'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      TimeToLiveSpecification:  # need to remove or disable
+        AttributeName: ttl
+        Enabled: true

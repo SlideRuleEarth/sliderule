@@ -1,4 +1,5 @@
 import duckdb
+import boto3
 import pyarrow.compute
 import dbutils
 from ams import *
@@ -7,14 +8,13 @@ from ams import *
 # Cached
 # ###############################
 
-# open database
-db = duckdb.connect(CASALS1B_DB, read_only=True)
+_s3 = None
 
 # ###############################
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
     state = {'WHERE': False}
     table = db.execute(f"""
         SELECT *
@@ -28,16 +28,18 @@ def query_api(event):
     response = {"hits": hits, "granules":unique_granules.to_pylist()}
     return response
 
-def search_mask_api(event):
-    # read through duckdb so the mask can be read from s3 the same as the database
-    return db.execute("SELECT content FROM read_text(?)", [CASALS1B_SEARCH_MASK]).fetchone()[0]
+def search_mask_api(event, _db):
+    global _s3
+    if not _s3: _s3 = boto3.client('s3')
+    response = _s3.get_object(Bucket=PROJECT_BUCKET, Key=f'{PROJECT_FOLDER}/ams/casals1b.geojson')
+    return response['Body']
 
 # ###############################
 # Lambdas
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, CASALS1B_DB, {
+    return lambda_handler(event, "casals1b", {
         "query": query_api,
         "search_mask": search_mask_api
     })

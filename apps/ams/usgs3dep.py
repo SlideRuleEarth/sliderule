@@ -4,7 +4,7 @@ import urllib.request
 import duckdb
 import dbutils
 from ams import *
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 # ###############################
 # Constants
@@ -14,18 +14,10 @@ CATALOG_RELEASES_URL = "https://api.github.com/repos/uw-cryo/stac-3dep-1m/releas
 CATALOG_ASSET_NAME = "catalog.parquet"
 
 # ###############################
-# Cached
-# ###############################
-
-# open database
-db = duckdb.connect(USGS3DEP_DB, read_only=True)
-db.execute("LOAD spatial;")
-
-# ###############################
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
     state = {'WHERE': False}
     table = db.execute(f"""
         SELECT *
@@ -62,7 +54,7 @@ def query_api(event):
         response["features"].append(feature)
     return response
 
-def info_api(event):
+def info_api(event, db):
     table = db.execute(f"""
         SELECT *
         FROM "3depdb"
@@ -80,7 +72,7 @@ def info_api(event):
             row[col] = py_val
     return row
 
-def generate_api(event):
+def generate_api(event, _db):
     db_file = "/tmp/3dep.db"
     # find latest release of catalog
     with urllib.request.urlopen(CATALOG_RELEASES_URL) as response:
@@ -92,13 +84,11 @@ def generate_api(event):
     urllib.request.urlretrieve(asset["browser_download_url"], input_parquet_file)
     # create duckdb database file (geoparquet geometry column is read natively as GEOMETRY)
     print(f'Creating duckdb database {db_file}')
-    if os.path.exists(db_file):
-        os.remove(db_file)
+    if os.path.exists(db_file): os.remove(db_file)
     db = duckdb.connect(db_file)
     db.execute(f"""
         LOAD spatial;
         SET TimeZone = 'UTC';
-
         CREATE TABLE "3depdb" AS
         SELECT
             id,
@@ -113,10 +103,20 @@ def generate_api(event):
             CAST(start_datetime AS TIMESTAMP) AS start_datetime,
             CAST(end_datetime AS TIMESTAMP) AS end_datetime
         FROM read_parquet('{input_parquet_file}');
-
         CREATE INDEX idx_id ON "3depdb"(id);
         CREATE INDEX idx_geom ON "3depdb" USING RTREE(geometry);
     """)
+    # adding metadata
+    print(f'Adding metadata')
+    db.execute("""
+        CREATE TABLE metadata (key VARCHAR PRIMARY KEY, value VARCHAR);
+        INSERT INTO metadata VALUES (?, ?), (?, ?), (?, ?), (?, ?)
+        """, [
+        "release", release["tag_name"],
+        "source", asset["browser_download_url"],
+        "generated", datetime.now(timezone.utc).isoformat(),
+        "environment_version", ENVIRONMENT_VERSION,
+    ])
     db.close()
     return {"release": release["tag_name"], "catalog": input_parquet_file, "db": db_file}
 
@@ -125,7 +125,7 @@ def generate_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, USGS3DEP_DB, {
+    return lambda_handler(event, "3dep", {
         "query": query_api,
         "info": info_api,
         "generate": generate_api

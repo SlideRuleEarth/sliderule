@@ -4,18 +4,10 @@ import dbutils
 from ams import *
 
 # ###############################
-# Cached
-# ###############################
-
-# open database
-db = duckdb.connect(ATL24_DB, read_only=True)
-db.execute("LOAD spatial;")
-
-# ###############################
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
     name_filter = dbutils.get_icesat2_name_filter(event)
     state = {'WHERE': False}
     table = db.execute(f"""
@@ -35,7 +27,7 @@ def query_api(event):
     unique_granules = pyarrow.compute.unique(granules_column)
     return {"hits": hits, "granules":unique_granules.to_pylist()}
 
-def info_api(event):
+def info_api(event, db):
     table = db.execute("""
         SELECT beam, season, class_bathymetry, bathy_depth_mean, bathy_depth_min, bathy_depth_max, begin_time
         FROM atl24db
@@ -58,7 +50,7 @@ def info_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, ATL24_DB, {
+    return lambda_handler(event, "atl24r3", {
         "query": query_api,
         "info": info_api
     })

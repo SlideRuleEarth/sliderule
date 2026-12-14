@@ -2,17 +2,10 @@ import duckdb
 from ams import *
 
 # ###############################
-# Cached
-# ###############################
-
-# open database
-db = duckdb.connect(ATL03_DB, read_only=True)
-
-# ###############################
 # API Functions
 # ###############################
 
-def query_api(event):
+def query_api(event, db):
     granule = "ATL03" + event["granule"][5:36] + ".h5" # best effort conversion to ATL03 granule name
     table = db.execute("""
         SELECT *
@@ -36,6 +29,6 @@ def query_api(event):
 # ###############################
 
 def lambda_main(event, context):
-    return lambda_handler(event, ATL03_DB, {
+    return lambda_handler(event, "atl03r7", {
         "query": query_api
     })
