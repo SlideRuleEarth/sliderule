@@ -66,7 +66,7 @@ def generate_gateway_api(event):
         "environment_version", ENVIRONMENT_VERSION,
     ])
     db.close()
-    # upload database (named so that build_manifest picks it up as the latest 3dep database)
+    # upload database (named so that build_manifest picks it up as the latest database)
     print(f'Uploading {db_file} to s3://{PROJECT_BUCKET}/{s3_key}')
     boto3.client('s3').upload_file(db_file, PROJECT_BUCKET, s3_key)
     # clean up local files (/tmp persists across invocations of a warm lambda)

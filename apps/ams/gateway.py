@@ -8,6 +8,7 @@ import traceback
 from datetime import datetime, timezone
 from ams import *
 import usgs3dep
+import atl03
 
 # ###############################
 # Environment
@@ -24,7 +25,8 @@ JOB_TTL = 7 * 24 * 60 * 60 # seconds that a job record is kept
 # all gateway apis run asynchronously; the caller gets back a job id to poll with the status api
 GATEWAY_APIS = {
     "build_manifest": build_manifest_gateway_api,
-    "generate_3dep": usgs3dep.generate_gateway_api
+    "generate_3dep": usgs3dep.generate_gateway_api,
+    "generate_atl03": atl03.generate_gateway_api
 }
 
 # ###############################
