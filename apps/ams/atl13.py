@@ -15,8 +15,8 @@ from ams import *
 def generate_gateway_api(event):
     """
     For the code used to generate the input files, see:
-        - utils/atl13_gen_mappings.py (mappings json)
-        - utils/atl13_gen_granules.py (granules csv)
+        - targets/atl13/scripts/atl13_gen_mappings.py (mappings json)
+        - targets/atl13/scripts/atl13_gen_granules.py (granules csv)
     """
     generated = datetime.now(timezone.utc)
     s3 = boto3.client('s3')
