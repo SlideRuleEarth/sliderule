@@ -1,7 +1,38 @@
+import os
 import json
+import uuid
+import time
+import base64
+import boto3
 import traceback
+from datetime import datetime, timezone
 from ams import *
 import usgs3dep
+
+# ###############################
+# Environment
+# ###############################
+
+JOBS_TABLE = os.environ.get("JOBS_TABLE")
+
+# ###############################
+# Globals
+# ###############################
+
+JOB_TTL = 7 * 24 * 60 * 60 # seconds that a job record is kept
+
+# all gateway apis run asynchronously; the caller gets back a job id to poll with the status api
+GATEWAY_APIS = {
+    "build_manifest": build_manifest_gateway_api,
+    "generate_3dep": usgs3dep.generate_gateway_api
+}
+
+# ###############################
+# Cached
+# ###############################
+
+_lambda = boto3.client('lambda')
+_jobs = boto3.resource('dynamodb').Table(JOBS_TABLE)
 
 # ###############################
 # Helper Functions
@@ -26,18 +57,87 @@ def json_response(status_code, body, headers=None):
     # return full response
     return response
 
+def set_job(job_id, action, status, **fields):
+    """Create or overwrite the record of a job."""
+    _jobs.put_item(Item={
+        "id": job_id,
+        "action": action,
+        "status": status,
+        "updated": datetime.now(timezone.utc).isoformat(),
+        "ttl": int(time.time()) + JOB_TTL
+    } | fields)
+
+def get_job(job_id):
+    """Return the record of a job, or None if there is no such job."""
+    item = _jobs.get_item(Key={"id": job_id}).get("Item")
+    if item is None:
+        return None
+    job = {key: value for key, value in item.items() if key != "ttl"} # ttl is a dynamodb Decimal, which json cannot serialize
+    if "result" in job:
+        job["result"] = json.loads(job["result"])
+    return job
+
+# ###############################
+# Request Handlers
+# ###############################
+
+def start_job(action, request, context):
+    """Record a new job and invoke this lambda asynchronously to run it."""
+    job_id = str(uuid.uuid4())
+    set_job(job_id, action, "pending")
+    _lambda.invoke(
+        FunctionName=context.function_name,
+        InvocationType='Event',
+        Payload=json.dumps({"async_action": action, "job_id": job_id, "request": request})
+    )
+    return json_response(202, {"job_id": job_id, "status": "pending"})
+
+def run_job(event):
+    """Run a job in the asynchronous invocation; the return value is discarded, so the outcome goes in the job record."""
+    job_id = event["job_id"]
+    action = event["async_action"]
+    set_job(job_id, action, "running")
+    try:
+        result = GATEWAY_APIS[action](event["request"])
+        set_job(job_id, action, "complete", result=json.dumps(result))
+    except Exception as e:
+        traceback.print_exc()
+        set_job(job_id, action, "error", error=f'{e}')
+
+def job_status(request):
+    """Return the record of the job named in the request."""
+    job = get_job(request["job_id"])
+    if job is None:
+        return json_response(404, {
+            'error': 'not_found',
+            'error_description': f'unknown job: {request["job_id"]}'
+        })
+    return json_response(200, job)
+
 # ###############################
 # Lambdas
 # ###############################
 
 def lambda_main(event, context):
+    # asynchronous invocation made by start_job (api gateway events never carry this key)
+    if "async_action" in event:
+        return run_job(event)
+    # request from api gateway
     try:
-        gateway_apis = {
-            "build_manifest": build_manifest_gateway_api,
-            "generate_3dep": usgs3dep.generate_gateway_api
-        }
-        result = gateway_apis[event["action"]](event)
-        return json_response(200, result)
+        action = event["pathParameters"]["proxy"]
+        body = event.get("body") or "{}"
+        if event.get("isBase64Encoded"):
+            body = base64.b64decode(body)
+        request = json.loads(body)
+        if action in GATEWAY_APIS:
+            return start_job(action, request, context)
+        elif action == "status":
+            return job_status(request)
+        else:
+            return json_response(404, {
+                'error': 'not_found',
+                'error_description': f'unknown api: {action}'
+            })
     except Exception:
         traceback.print_exc()
         return json_response(500, {

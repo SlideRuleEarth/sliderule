@@ -1,5 +1,6 @@
 import os
 import json
+import boto3
 import urllib.request
 import duckdb
 import dbutils
@@ -19,6 +20,8 @@ CATALOG_ASSET_NAME = "catalog.parquet"
 
 def generate_gateway_api(event):
     db_file = "/tmp/3dep.db"
+    generated = datetime.now(timezone.utc)
+    s3_key = f'{PROJECT_FOLDER}/ams/3dep-{generated.strftime("%Y-%m-%d-%H-%M-%S")}.db'
     # find latest release of catalog
     with urllib.request.urlopen(CATALOG_RELEASES_URL) as response:
         release = json.load(response)
@@ -59,11 +62,17 @@ def generate_gateway_api(event):
         """, [
         "release", release["tag_name"],
         "source", asset["browser_download_url"],
-        "generated", datetime.now(timezone.utc).isoformat(),
+        "generated", generated.isoformat(),
         "environment_version", ENVIRONMENT_VERSION,
     ])
     db.close()
-    return {"release": release["tag_name"], "catalog": input_parquet_file, "db": db_file}
+    # upload database (named so that build_manifest picks it up as the latest 3dep database)
+    print(f'Uploading {db_file} to s3://{PROJECT_BUCKET}/{s3_key}')
+    boto3.client('s3').upload_file(db_file, PROJECT_BUCKET, s3_key)
+    # clean up local files (/tmp persists across invocations of a warm lambda)
+    os.remove(input_parquet_file)
+    os.remove(db_file)
+    return {"release": release["tag_name"], "db": f's3://{PROJECT_BUCKET}/{s3_key}'}
 
 # ###############################
 # API Functions

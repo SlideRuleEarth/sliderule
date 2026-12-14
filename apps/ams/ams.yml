@@ -151,12 +151,20 @@ Resources:
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
       MemorySize: 512 # MB
+      Timeout: 900 # 15 minutes; all gateway apis run as asynchronous invocations of this function
+      EphemeralStorage:
+        Size: 4096 # MB of /tmp, holds the downloaded catalogs and the databases built from it
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0 # a failed job is reported in its job record, not rerun
       PackageType: Image
       ImageUri: !Ref ImageUri
       ImageConfig:
-        Command: ["ams.lambda_main"]
+        Command: ["gateway.lambda_main"]
       Role: !GetAtt AmsRole.Arn
       Description: AMS Gateway
+      Environment:
+        Variables:
+          JOBS_TABLE: !Sub '${AWS::StackName}-jobs'
 
   ############################
   # IAM Roles
@@ -190,13 +198,21 @@ Resources:
                 Action:
                   - lambda:AddPermission
                 Resource: '*'
+        - PolicyName: !Sub "${AWS::StackName}-gateway-invoke"
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # gateway invokes itself to run jobs asynchronously; built with !Sub because !GetAtt GatewayLambda.Arn would be circular
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-gateway'
         - PolicyName: !Sub "${AWS::StackName}-s3-read-access"
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action: s3:GetObject
-                Resource: !Sub "arn:aws:s3:::${ProjectBucket}/cf/ams/*"
+                Resource: !Sub "arn:aws:s3:::${ProjectBucket}/${ProjectFolder}/ams/*"
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !Sub "arn:aws:s3:::${ProjectBucket}"
@@ -208,6 +224,7 @@ Resources:
                 Action: "s3:PutObject"
                 Resource:
                   - !Sub "arn:aws:s3:::${ProjectPublicBucket}/${AWS::StackName}/*"
+                  - !Sub "arn:aws:s3:::${ProjectBucket}/${ProjectFolder}/ams/*"
         - PolicyName: !Sub "${AWS::StackName}-DynamoDBAccessPolicy"
           PolicyDocument:
             Version: "2012-10-17"
@@ -220,7 +237,9 @@ Resources:
                   - dynamodb:DeleteItem
                   - dynamodb:Query
                   - dynamodb:Scan
-                Resource: !GetAtt ManifestTable.Arn
+                Resource:
+                  - !GetAtt ManifestTable.Arn
+                  - !GetAtt JobsTable.Arn
 
   ############################
   # Database
@@ -241,6 +260,22 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: ttl
         Enabled: false
+
+  # DynamoDB Table of gateway jobs
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-jobs'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true # job records expire a week after their last update (see JOB_TTL in gateway.py)
 
   ############################
   # HTTP API
