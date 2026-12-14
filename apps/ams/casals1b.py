@@ -17,6 +17,10 @@ _s3 = None
 # ###############################
 
 def generate_gateway_api(event):
+    """
+    For the code used to generate the csv input file, see:
+        - targets/casals/scripts/casals_collection.py
+    """
     generated = datetime.now(timezone.utc)
     s3_key = f'{PROJECT_FOLDER}/ams/casals1b-{generated.strftime("%Y-%m-%d-%H-%M-%S")}.db'
     # reading input (only a filename is taken from the request, so the csv can only come from the ams folder)

@@ -11,6 +11,11 @@ from ams import *
 # ###############################
 
 def generate_gateway_api(event):
+    """
+    For the code used to generate the input csv files to this function, see:
+        - targets/atl24/scripts/stat_atl24r3.py
+        - targets/atl24/scripts/summarize_stats.py
+    """
     generated = datetime.now(timezone.utc)
     s3_key = f'{PROJECT_FOLDER}/ams/atl24r3-{generated.strftime("%Y-%m-%d-%H-%M-%S")}.db'
     # reading input (only a filename is taken from the request, so the csv can only come from the ams folder; may be gzipped)
