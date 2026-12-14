@@ -150,7 +150,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
-      MemorySize: 512 # MB
+      MemorySize: 3008 # MB; building the is2gt rtree index peaks at ~1.2 GB and cannot spill to disk
       Timeout: 900 # 15 minutes; all gateway apis run as asynchronous invocations of this function
       EphemeralStorage:
         Size: 4096 # MB of /tmp, holds the downloaded catalogs and the databases built from it
