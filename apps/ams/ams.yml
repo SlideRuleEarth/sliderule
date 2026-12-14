@@ -150,10 +150,10 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub '${AWS::StackName}-gateway'
-      MemorySize: 3008 # MB; building the is2gt rtree index peaks at ~1.2 GB and cannot spill to disk
+      MemorySize: 4096 # MB; generate_atl13 peaks at ~2.7 GB (duckdb capped at 2 GB plus the parsed mappings json)
       Timeout: 900 # 15 minutes; all gateway apis run as asynchronous invocations of this function
       EphemeralStorage:
-        Size: 4096 # MB of /tmp, holds the downloaded catalogs and the databases built from it
+        Size: 10240 # MB of /tmp; generate_atl13 holds the 2.4 GB shapefile and the ~1.9 GB database at the same time
       EventInvokeConfig:
         MaximumRetryAttempts: 0 # a failed job is reported in its job record, not rerun
       PackageType: Image

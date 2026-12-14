@@ -104,7 +104,7 @@ if __name__ == "__main__":
     # command line parameters
     parser = argparse.ArgumentParser(description="""ATL24""")
     parser.add_argument('--granule_cache',  type=str,   default="/data/ATL13/atl13_granules.txt")
-    parser.add_argument('--atl13_granules', type=str,   default="/data/ATL13/atl13_granules.parquet")
+    parser.add_argument('--atl13_granules', type=str,   default="/data/ATL13/atl13_granules.csv")
     parser.add_argument("--cores",          type=int,   default=os.cpu_count())
     args = parser.parse_args()
 
@@ -136,7 +136,7 @@ if __name__ == "__main__":
         pool.join()
         del pool
 
-    # write parquet file out
-    print(f'Writing parquet file {args.atl13_granules}')
+    # write csv file out (geometry as full precision WKT); the atl13 generate gateway api builds the database from this file
+    print(f'Writing csv file {args.atl13_granules}')
     gdf = gpd.GeoDataFrame(columns, crs="EPSG:7912")
-    gdf.to_parquet(args.atl13_granules, index=True)
+    gdf.to_wkt(rounding_precision=-1).to_csv(args.atl13_granules, index=False)
