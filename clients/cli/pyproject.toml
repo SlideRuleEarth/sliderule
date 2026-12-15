@@ -17,6 +17,7 @@ progress = ["tqdm"]
 recorder = ["geoip2", "pillow", "matplotlib"]
 
 [project.scripts]
+sliderule-ams = "sliderule_ams.main:main"
 sliderule-cluster = "sliderule_cluster.main:main"
 sliderule-provisioner = "sliderule_provisioner.main:main"
 sliderule-recorder = "sliderule_recorder.main:main"

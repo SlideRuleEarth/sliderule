@@ -35,7 +35,7 @@ if args.organization == "None":
     args.time_to_live = None
 
 # initialize SlideRule client
-#sliderule.init(args.domain, verbose=args.verbose, loglevel=args.loglvl, organization=args.organization, desired_nodes=args.desired_nodes, time_to_live=args.time_to_live)
+sliderule.init(args.domain, verbose=args.verbose, loglevel=args.loglvl, organization=args.organization, desired_nodes=args.desired_nodes, time_to_live=args.time_to_live)
 
 # -------------------------------------------
 # process granules
