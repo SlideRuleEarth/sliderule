@@ -140,6 +140,7 @@ SystemConfig::SystemConfig(void):
         {"in_cloud",                    &inCloud,                   "Flag indicating if the servers detect they are running in a cloud environment"},
         {"publish_timeout_ms",          &publishTimeoutMs,          "Default timeout for posting messages to an internal message queue"},
         {"request_timeout_sec",         &requestTimeoutSec,         "Default timeout for all request related timeout values"},
+        {"ams_lambda_namespace",        &amsLambdaNamespace,        "Namespace for AMS lambda functions"},
         {"ipv4",                        &ipv4,                      "IP address (version 4) of the server"},
         {"environment_version",         &environmentVersion,        "Version of the infrastructure that deployed the server"},
         {"project_bucket",              &projectBucket,             "Private S3 bucket that holds system configuration and data assets"},

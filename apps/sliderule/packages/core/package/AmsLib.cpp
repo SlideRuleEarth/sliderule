@@ -105,10 +105,7 @@ AmsLib::rsps_t AmsLib::request (service_t service, const char* parms, int timeou
     rsps.status = false;
 
     // build function name; lambdas are named by their stacks which are named with the domain
-    // minus its top-level suffix (slideruleearth.io --> slideruleearth) see BASE_DOMAIN in Makefile
-    const string& domain = SystemConfig::settings().domain.value;
-    const string base_domain = domain.substr(0, domain.rfind('.'));
-    const FString name("ams-%s-%s", base_domain.c_str(), service2name(service));
+    const FString name("ams-%s-%s", SystemConfig::settings().amsLambdaNamespace.value.c_str(), service2name(service));
 
     // invoke the lambda function and get result
     string result = LambdaFunction::invoke(name.c_str(), parms, timeout);

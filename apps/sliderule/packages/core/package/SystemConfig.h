@@ -105,6 +105,7 @@ class SystemConfig: public FieldMap<Field>
         FieldElement<int>               requestMaxResources         {300};
         FieldElement<int>               signedRequestTimeWindow     {60}; // seconds
         FieldElement<string>            stagingAsset                {"sliderule-stage"};
+        FieldElement<string>            amsLambdaNamespace          {"slideruleearth"};
 
         // ENVIRONMENT VARIABLES
         FieldElement<string>            ipv4;
