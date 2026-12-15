@@ -104,8 +104,12 @@ AmsLib::rsps_t AmsLib::request (service_t service, const char* parms, int timeou
     rsps_t rsps;
     rsps.status = false;
 
-    // build function name; lambdas are named by their stacks which are named with the domain
-    const FString name("ams-%s-%s", SystemConfig::settings().amsLambdaNamespace.value.c_str(), service2name(service));
+    // build function name; lambdas are named by their stacks which are named with the base domain,
+    // i.e. the domain without its top level domain (slideruleearth.io --> slideruleearth); a domain
+    // without a top level domain (localhost) is used as is (rfind returns npos, and substr keeps it all)
+    const string& domain = SystemConfig::settings().domain.value;
+    const string base_domain = domain.substr(0, domain.rfind('.'));
+    const FString name("ams-%s-%s", base_domain.c_str(), service2name(service));
 
     // invoke the lambda function and get result (at the configured endpoint, if any, e.g. a local ams server)
     string result = LambdaFunction::invoke(name.c_str(), parms, timeout, SystemConfig::settings().amsLambdaEndpoint.value.c_str());
