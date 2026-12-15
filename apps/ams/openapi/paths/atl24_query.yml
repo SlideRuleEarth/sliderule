@@ -1,4 +1,6 @@
 post:
+  tags:
+    - ATL24
   operationId: ATL24Query
   summary: Query ATL24 granules
   description: >

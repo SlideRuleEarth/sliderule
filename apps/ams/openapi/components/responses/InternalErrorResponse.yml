@@ -1,0 +1,10 @@
+description: >
+  The request could not be handled, for example because the body is not valid JSON or is
+  missing a required field
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/GatewayError.yml'
+    example:
+      error: internal_error
+      error_description: unhandled exception

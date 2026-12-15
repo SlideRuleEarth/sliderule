@@ -1,0 +1,15 @@
+type: object
+description: >
+  Result of `generate_atl03`, `generate_atl24`, `generate_casals1b`, and `generate_is2gt`.
+properties:
+  source:
+    type: string
+    description: Location of the CSV file the database was generated from
+    example: s3://{bucket}/{folder}/ams/atl24r3.csv.gz
+  db:
+    type: string
+    description: Location of the generated database
+    example: s3://{bucket}/{folder}/ams/atl24r3-2026-10-29-13-05-00.db
+required:
+  - source
+  - db

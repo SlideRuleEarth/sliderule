@@ -1,0 +1,16 @@
+type: object
+description: >
+  Returned by the gateway when a request could not be completed.
+properties:
+  error:
+    type: string
+    description: Error code
+    enum:
+      - not_found
+      - internal_error
+  error_description:
+    type: string
+    description: Description of what went wrong
+required:
+  - error
+  - error_description

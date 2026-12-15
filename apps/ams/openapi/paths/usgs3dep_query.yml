@@ -1,4 +1,6 @@
 post:
+  tags:
+    - USGS 3DEP
   operationId: USGS3DEPQuery
   summary: Query 3DEP 1m granules
   description: >

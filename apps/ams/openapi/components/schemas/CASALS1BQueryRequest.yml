@@ -7,16 +7,18 @@ properties:
     enum: [query]
   poly:
     type: array
-    description: Polygon vertices for spatial filtering
+    description: >
+      Polygon vertices for spatial filtering (degrees, EPSG:4326); granules whose footprint
+      intersects the polygon match. The first and last vertices must be the same.
     items:
       $ref: './Coordinate.yml'
   t0:
     type: string
-    description: Start time filter (ISO 8601 format)
+    description: Start time filter, applied to the begin time of the granule (ISO 8601 format)
     example: '2020-01-01T00:00:00Z'
   t1:
     type: string
-    description: End time filter (ISO 8601 format)
+    description: End time filter, applied to the begin time of the granule (ISO 8601 format)
     example: '2023-12-31T23:59:59Z'
 required:
   - action

@@ -1,0 +1,17 @@
+description: The job was started; poll `/status` with the job ID for its outcome
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          description: The job ID
+        status:
+          type: string
+          enum: [pending]
+          description: Status of the job, which is always `pending` when it is started
+      required:
+        - job_id
+        - status

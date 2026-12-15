@@ -2,26 +2,46 @@ type: object
 properties:
   poly:
     type: array
-    description: Polygon vertices for spatial filtering
+    description: >
+      Polygon vertices for spatial filtering (degrees, EPSG:4326); granules whose footprint
+      intersects the polygon match. The first and last vertices must be the same.
     items:
       $ref: './Coordinate.yml'
   t0:
     type: string
-    description: Start time filter (ISO 8601 format)
+    description: Start time filter, applied to the begin time of the granule (ISO 8601 format)
     example: '2020-01-01T00:00:00Z'
   t1:
     type: string
-    description: End time filter (ISO 8601 format)
+    description: End time filter, applied to the begin time of the granule (ISO 8601 format)
     example: '2023-12-31T23:59:59Z'
   name_filter:
     type: string
-    description: Granule name filter pattern
+    description: >
+      Granule name filter, as a SQL `LIKE` pattern in which `$` is the escape character.
+      Takes precedence over `rgt`, `cycle`, and `region`.
+    example: '%$_0235____$_%'
   rgt:
     type: integer
-    description: Reference ground track number
+    description: Reference ground track number; used to build a granule name filter
   cycle:
     type: integer
-    description: Orbital cycle number
+    description: Orbital cycle number; used to build a granule name filter
   region:
     type: integer
-    description: Region number
+    description: Region number; used to build a granule name filter
+  granule:
+    type: object
+    description: >
+      Alternative way of providing `rgt`, `cycle`, and `region`; each is used only when the
+      top-level field of the same name is not provided.
+    properties:
+      rgt:
+        type: integer
+        description: Reference ground track number
+      cycle:
+        type: integer
+        description: Orbital cycle number
+      region:
+        type: integer
+        description: Region number

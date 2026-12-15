@@ -1,0 +1,9 @@
+description: The bearer token is missing, invalid, expired, or not issued for the `ams` audience
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Unauthorized

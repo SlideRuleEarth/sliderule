@@ -1,0 +1,35 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: GenerateATL24
+  summary: Generate the ATL24 database
+  description: >
+    Generate a new ATL24 database from a CSV file (which may be gzipped) with a row
+    for each beam of each granule, as produced by
+    `targets/atl24/scripts/stat_atl24r3.py` and
+    `targets/atl24/scripts/summarize_stats.py`, and upload it to the `ams` folder of
+    the project bucket as `atl24r3-YYYY-MM-DD-HH-MM-SS.db`. The atl24 query function
+    does not use the new database until `/build_manifest` is run.
+
+    Runs asynchronously: returns a job ID, and the outcome is retrieved with
+    `/status`; when the job completes, its `result` is a `GenerateResult`.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/GenerateFromCsvRequest.yml'
+  responses:
+    '202':
+      $ref: '../components/responses/JobAcceptedResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

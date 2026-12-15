@@ -1,8 +1,11 @@
 post:
+  tags:
+    - CASALS 1B
   operationId: CASALS1BSearchMask
   summary: Get CASALS 1B search mask
   description: >
-    Returns the contents of the CASALS 1B search mask GeoJSON file.
+    Returns the contents of the CASALS 1B search mask GeoJSON file, which outlines
+    the areas covered by CASALS 1B granules.
   requestBody:
     required: true
     content:

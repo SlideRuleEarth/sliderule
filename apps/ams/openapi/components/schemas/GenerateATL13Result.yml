@@ -1,0 +1,25 @@
+type: object
+description: >
+  Result of `generate_atl13`.
+properties:
+  source:
+    type: object
+    description: Locations of the files the database was generated from
+    properties:
+      shapefile:
+        type: string
+      mappings:
+        type: string
+      granules:
+        type: string
+    required:
+      - shapefile
+      - mappings
+      - granules
+  db:
+    type: string
+    description: Location of the generated database
+    example: s3://{bucket}/{folder}/ams/atl13r7-2026-04-15-00-00-00.db
+required:
+  - source
+  - db

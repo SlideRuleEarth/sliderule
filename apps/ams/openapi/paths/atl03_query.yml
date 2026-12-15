@@ -1,4 +1,6 @@
 post:
+  tags:
+    - ATL03
   operationId: ATL03Query
   summary: Get ATL03 geolocation corrections
   description: >

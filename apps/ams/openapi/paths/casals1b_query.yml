@@ -1,4 +1,6 @@
 post:
+  tags:
+    - CASALS 1B
   operationId: CASALS1BQuery
   summary: Query CASALS 1B granules
   description: >

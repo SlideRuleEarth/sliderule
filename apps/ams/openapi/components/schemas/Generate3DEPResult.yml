@@ -1,0 +1,14 @@
+type: object
+description: >
+  Result of `generate_3dep`.
+properties:
+  release:
+    type: string
+    description: Release of the 3DEP 1m STAC catalog the database was generated from
+  db:
+    type: string
+    description: Location of the generated database
+    example: s3://{bucket}/{folder}/ams/3dep-2026-09-11-15-58-00.db
+required:
+  - release
+  - db

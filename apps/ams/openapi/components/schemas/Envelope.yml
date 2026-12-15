@@ -1,13 +1,8 @@
 type: object
 description: >
-  Fields returned by every AMS function, whether or not the request succeeded.
+  Fields returned by every AMS query function that completes the request.
 properties:
-  envver:
-    type: string
-    description: Version of the deployed AMS environment
-  db:
-    type: string
-    description: Location of the database the function queries
+  meta:
+    $ref: './Metadata.yml'
 required:
-  - envver
-  - db
+  - meta

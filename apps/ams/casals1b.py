@@ -90,7 +90,7 @@ def search_mask_api(event, _db):
     global _s3
     if not _s3: _s3 = boto3.client('s3')
     response = _s3.get_object(Bucket=PROJECT_BUCKET, Key=f'{PROJECT_FOLDER}/ams/casals1b.geojson')
-    return response['Body']
+    return response['Body'].read().decode() # the body is a stream, which the lambda runtime cannot serialize
 
 # ###############################
 # Lambdas

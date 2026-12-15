@@ -1,0 +1,33 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: BuildManifest
+  summary: Point the query functions at the latest databases
+  description: >
+    For each dataset, find the latest database in the `ams` folder of the project
+    bucket (by the timestamp in its name) and record it in the manifest, so that the
+    query function of the dataset uses it from its next request.
+
+    Runs asynchronously: returns a job ID, and the outcome is retrieved with
+    `/status`; when the job completes, its `result` is a `ManifestResult`.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: false
+    description: Not used; may be omitted or an empty object
+    content:
+      application/json:
+        schema:
+          type: object
+  responses:
+    '202':
+      $ref: '../components/responses/JobAcceptedResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

@@ -1,0 +1,30 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: JobStatus
+  summary: Get the status of a job
+  description: >
+    Return the record of a job started by an asynchronous gateway API, including its
+    result once it has completed. Returns immediately.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/JobStatusRequest.yml'
+  responses:
+    '200':
+      $ref: '../components/responses/JobStatusResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '404':
+      $ref: '../components/responses/NotFoundResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

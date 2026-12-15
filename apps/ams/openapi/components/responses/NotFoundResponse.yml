@@ -1,0 +1,8 @@
+description: The API or job does not exist
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/GatewayError.yml'
+    example:
+      error: not_found
+      error_description: 'unknown job: 3f2c9b1e-0d4a-4c8e-9a51-6b7d2e8f1a03'

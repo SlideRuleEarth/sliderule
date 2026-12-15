@@ -1,0 +1,34 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: Generate3DEP
+  summary: Generate the USGS 3DEP database
+  description: >
+    Generate a new USGS 3DEP 1m database from the latest release of the 3DEP 1m STAC
+    catalog (https://github.com/uw-cryo/stac-3dep-1m), and upload it to the `ams`
+    folder of the project bucket as `3dep-YYYY-MM-DD-HH-MM-SS.db`. The usgs3dep
+    query function does not use the new database until `/build_manifest` is run.
+
+    Runs asynchronously: returns a job ID, and the outcome is retrieved with
+    `/status`; when the job completes, its `result` is a `Generate3DEPResult`.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: false
+    description: Not used; may be omitted or an empty object
+    content:
+      application/json:
+        schema:
+          type: object
+  responses:
+    '202':
+      $ref: '../components/responses/JobAcceptedResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

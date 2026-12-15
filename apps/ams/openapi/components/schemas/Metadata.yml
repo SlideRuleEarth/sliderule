@@ -1,0 +1,13 @@
+type: object
+description: >
+  The metadata of the database that was queried, as recorded when the database was
+  generated. Every database has `generated` and `environment_version`; the remaining
+  keys identify the inputs the database was generated from, and depend on the dataset:
+  `source` for most datasets, `source_shapefile`, `source_mappings`, and `source_granules`
+  for ATL13, and `release` and `source` for USGS 3DEP.
+additionalProperties:
+  type: string
+example:
+  source: s3://{bucket}/{folder}/ams/atl24r3.csv.gz
+  generated: '2026-10-29T13:05:00.000000+00:00'
+  environment_version: v5.0.0

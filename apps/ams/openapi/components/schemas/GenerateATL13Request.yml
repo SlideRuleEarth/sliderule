@@ -1,0 +1,29 @@
+type: object
+description: >
+  Each input must be in the `ams` folder of the project bucket; only the filename of each
+  is used, so any path is ignored. The body is not checked when the job is started; a
+  missing field fails the job.
+properties:
+  shapefile:
+    type: string
+    description: >
+      Name of the shapefile of the lake mask. Its sidecar files (`.dbf`, `.shx`, `.prj`, ...)
+      must be alongside it with the same stem.
+    example: ATL13_mask.shp
+  mappings:
+    type: string
+    description: >
+      Name of the JSON file that maps each lake reference ID to the IDs of the granules that
+      cross it (`refids`), and each granule ID to its granule name (`granules`); see
+      `targets/atl13/scripts/atl13_gen_mappings.py`.
+    example: atl13_mappings.json
+  granules:
+    type: string
+    description: >
+      Name of the CSV file with the `granule`, `count`, `geometry` (WKT), and `begin_time`
+      of each granule; see `targets/atl13/scripts/atl13_gen_granules.py`.
+    example: atl13_granules.csv
+required:
+  - shapefile
+  - mappings
+  - granules

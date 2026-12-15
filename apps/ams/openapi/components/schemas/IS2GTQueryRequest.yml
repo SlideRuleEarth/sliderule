@@ -16,7 +16,9 @@ properties:
     example: 39.05
   r:
     type: number
-    description: Radius of the search area, in the units given by `u`
+    description: >
+      Radius of the search area, in the units given by `u`; points within this
+      great-circle distance of (`lon`, `lat`) match
     example: 10
   u:
     type: string
@@ -29,16 +31,18 @@ properties:
     default: km
   poly:
     type: array
-    description: Polygon vertices for spatial filtering
+    description: >
+      Polygon vertices for spatial filtering (degrees, EPSG:4326); points inside the polygon
+      match. The first and last vertices must be the same.
     items:
       $ref: './Coordinate.yml'
   t0:
     type: string
-    description: Start time filter (ISO 8601 format)
+    description: Start time filter, applied to the time of the point (ISO 8601 format)
     example: '2020-01-01T00:00:00Z'
   t1:
     type: string
-    description: End time filter (ISO 8601 format)
+    description: End time filter, applied to the time of the point (ISO 8601 format)
     example: '2023-12-31T23:59:59Z'
 required:
   - action

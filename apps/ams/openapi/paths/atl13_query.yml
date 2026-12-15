@@ -1,11 +1,13 @@
 post:
+  tags:
+    - ATL13
   operationId: ATL13Query
   summary: Query ATL13 granules
   description: >
     Query ATL13 granule metadata by lake reference ID, lake name, coordinate,
-    and/or spatial/temporal filters. Single lake queries (refid, name, coord)
-    are attempted in order; if a lake is found, its granules are intersected
-    with any general query results.
+    and/or spatial, temporal, and granule name filters. Single lake queries (refid,
+    name, coord) are attempted in order; if a lake is found, its granules are
+    intersected with the results of any other filters.
   requestBody:
     required: true
     content:

@@ -1,0 +1,9 @@
+description: The request was throttled by the gateway; retry later
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Too Many Requests

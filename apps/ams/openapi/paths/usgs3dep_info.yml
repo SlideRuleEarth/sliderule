@@ -1,8 +1,11 @@
 post:
+  tags:
+    - USGS 3DEP
   operationId: USGS3DEPInfo
   summary: Get 3DEP 1m granule by ID
   description: >
-    Retrieve full metadata for a specific 3DEP granule by its ID.
+    Retrieve full metadata for a specific 3DEP granule by its ID. An unknown ID
+    returns an error.
   requestBody:
     required: true
     content:

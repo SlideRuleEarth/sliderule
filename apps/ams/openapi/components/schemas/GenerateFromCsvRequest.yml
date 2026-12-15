@@ -1,0 +1,12 @@
+type: object
+description: >
+  The body is not checked when the job is started; a missing field fails the job.
+properties:
+  csv_file:
+    type: string
+    description: >
+      Name of the CSV file to generate the database from. The file must be in the `ams`
+      folder of the project bucket; only the filename is used, so any path is ignored.
+    example: atl24r3.csv.gz
+required:
+  - csv_file

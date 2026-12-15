@@ -1,4 +1,6 @@
 post:
+  tags:
+    - IS2GT
   operationId: IS2GTLegacy
   summary: Query ICESat-2 ground track metadata using legacy format
   description: >

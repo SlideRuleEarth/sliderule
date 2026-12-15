@@ -1,0 +1,58 @@
+type: object
+description: >
+  The record of a job started by an asynchronous gateway API.
+properties:
+  id:
+    type: string
+    format: uuid
+    description: The job ID
+  action:
+    type: string
+    description: The gateway API that the job runs
+    enum:
+      - build_manifest
+      - generate_3dep
+      - generate_atl03
+      - generate_atl13
+      - generate_atl24
+      - generate_casals1b
+      - generate_is2gt
+  status:
+    type: string
+    description: >
+      `pending` until the job starts, then `running`, and finally `complete` or `error`.
+      A job whose function times out or is otherwise terminated stays `running`.
+    enum:
+      - pending
+      - running
+      - complete
+      - error
+  updated:
+    type: string
+    format: date-time
+    description: When the record was last updated (ISO 8601 format, UTC)
+  lambda:
+    type: string
+    description: Name of the Lambda function running the job; present once the job is running
+    example: ams-slideruleearth-gateway
+  request_id:
+    type: string
+    description: >
+      Request ID of the Lambda invocation running the job; present once the job is running
+  log_stream:
+    type: string
+    description: >
+      CloudWatch log stream of the Lambda invocation running the job, in the log group
+      `/aws/lambda/{lambda}`; present once the job is running
+  result:
+    allOf:
+      - $ref: './JobResult.yml'
+    description: The value returned by the gateway API; present when `status` is `complete`
+  error:
+    type: string
+    description: Description of what went wrong; present when `status` is `error`
+required:
+  - id
+  - action
+  - status
+  - updated

@@ -1,8 +1,11 @@
 post:
+  tags:
+    - ATL24
   operationId: ATL24Info
   summary: Get ATL24 granule details
   description: >
-    Retrieve per-beam metadata for a specific ATL24 granule.
+    Retrieve per-beam metadata for a specific ATL24 granule. An unknown granule
+    returns an empty result.
   requestBody:
     required: true
     content:

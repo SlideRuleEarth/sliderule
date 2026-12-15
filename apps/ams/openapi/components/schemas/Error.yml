@@ -1,16 +1,20 @@
+type: object
 description: >
-  Returned in place of `result` when the request could not be completed.
-allOf:
-  - $ref: './Envelope.yml'
-  - type: object
-    properties:
-      error:
-        type: string
-        description: Error code
-        example: unhandled exception
-      error_description:
-        type: string
-        description: Description of what went wrong
-    required:
-      - error
-      - error_description
+  Returned in place of `result` when the request could not be completed, including when
+  the action is unknown.
+properties:
+  meta:
+    allOf:
+      - $ref: './Metadata.yml'
+    description: >
+      Present only if the database was opened before the error occurred.
+  error:
+    type: string
+    description: Error code
+    example: unhandled exception
+  error_description:
+    type: string
+    description: Description of what went wrong
+required:
+  - error
+  - error_description

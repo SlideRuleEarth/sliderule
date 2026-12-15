@@ -10,29 +10,42 @@ content:
                 result:
                   type: object
                   description: >
-                    A map of beam name to beam metadata for the requested granule.
+                    A map of beam name to beam metadata for the requested granule; an unknown
+                    granule returns an empty object.
                   additionalProperties:
                     type: object
                     properties:
                       season:
                         type: integer
+                        description: Season of the granule
                       bathy_photons:
                         type: integer
+                        description: Number of bathymetry photons in the beam
                       bathy_mean_depth:
                         type: number
                         nullable: true
-                        description: Null when the beam has no bathymetry photons.
+                        description: >
+                          Mean bathymetry depth of the beam in
+                          meters; null when the beam has no
+                          bathymetry photons.
                       bathy_min_depth:
                         type: number
                         nullable: true
-                        description: Null when the beam has no bathymetry photons.
+                        description: >
+                          Minimum bathymetry depth of the beam in
+                          meters; null when the beam has no
+                          bathymetry photons.
                       bathy_max_depth:
                         type: number
                         nullable: true
-                        description: Null when the beam has no bathymetry photons.
+                        description: >
+                          Maximum bathymetry depth of the beam in
+                          meters; null when the beam has no
+                          bathymetry photons.
                       begin_time:
                         type: string
                         format: date-time
+                        description: Begin time of the beam (ISO 8601 format)
               required:
                 - result
         - $ref: '../schemas/Error.yml'

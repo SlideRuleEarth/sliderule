@@ -1,0 +1,10 @@
+type: object
+description: >
+  Result of `build_manifest`: a map of dataset to the database its query function now
+  uses. Datasets with no database in the `ams` folder are omitted, and keep the database
+  they were already using.
+additionalProperties:
+  type: string
+example:
+  atl24r3: s3://{bucket}/{folder}/ams/atl24r3-2026-10-29-13-05-00.db
+  is2gt: s3://{bucket}/{folder}/ams/is2gt-2026-07-28-12-48-00.db

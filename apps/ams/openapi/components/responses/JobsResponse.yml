@@ -1,0 +1,15 @@
+description: The records of the jobs that have not yet finished
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        jobs:
+          type: array
+          description: >
+            Jobs whose status is `pending` or `running`, oldest first by the time their
+            record was last updated
+          items:
+            $ref: '../schemas/Job.yml'
+      required:
+        - jobs

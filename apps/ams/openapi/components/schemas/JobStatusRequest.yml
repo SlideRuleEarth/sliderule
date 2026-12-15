@@ -1,0 +1,8 @@
+type: object
+properties:
+  job_id:
+    type: string
+    format: uuid
+    description: The job ID returned when the job was started
+required:
+  - job_id

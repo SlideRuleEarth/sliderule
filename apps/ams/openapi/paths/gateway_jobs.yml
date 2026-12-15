@@ -1,0 +1,30 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: ListJobs
+  summary: List the jobs that have not finished
+  description: >
+    Return the records of all jobs whose status is `pending` or `running`, including
+    the Lambda function, request ID, and log stream of each running job. Returns
+    immediately.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: false
+    description: Not used; may be omitted or an empty object
+    content:
+      application/json:
+        schema:
+          type: object
+  responses:
+    '200':
+      $ref: '../components/responses/JobsResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

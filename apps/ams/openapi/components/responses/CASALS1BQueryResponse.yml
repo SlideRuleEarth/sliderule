@@ -12,7 +12,7 @@ content:
                   properties:
                     hits:
                       type: integer
-                      description: Total number of matching rows
+                      description: Number of matching granules
                     granules:
                       type: array
                       description: List of unique matching granule names

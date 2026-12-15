@@ -11,8 +11,8 @@ content:
                   type: object
                   description: >
                     The STAC item for the granule, one field per database column.
-                    Binary columns (e.g. geometry) are omitted; an unknown ID
-                    returns an empty object.
+                    Binary columns (e.g. geometry) are omitted, and timestamps are
+                    returned in ISO 8601 format.
                   additionalProperties: true
               required:
                 - result

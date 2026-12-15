@@ -1,0 +1,5 @@
+description: The record of the job
+content:
+  application/json:
+    schema:
+      $ref: '../schemas/Job.yml'

@@ -1,0 +1,7 @@
+description: >
+  The value returned by the gateway API that ran the job; its form depends on `action`.
+anyOf:
+  - $ref: './ManifestResult.yml'
+  - $ref: './GenerateResult.yml'
+  - $ref: './GenerateATL13Result.yml'
+  - $ref: './Generate3DEPResult.yml'

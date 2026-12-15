@@ -2,7 +2,10 @@ allOf:
   - $ref: './ICESat2QueryParams.yml'
   - type: object
     description: >
-      All fields other than `action` are optional. At least one field should be provided to get results.
+      All fields other than `action` are optional; a request with none of them returns no
+      granules. `refid`, `name`, and `coord` each select a single lake, and are tried in
+      that order until one selects a lake. The remaining fields filter all ATL13 granules,
+      and are combined with AND logic.
     properties:
       action:
         type: string
@@ -12,8 +15,12 @@ allOf:
         description: ATL13 lake reference ID
       name:
         type: string
-        description: Lake name
+        description: Lake name; selects no lake if the name is shared by more than one lake
       coord:
-        $ref: './Coordinate.yml'
+        allOf:
+          - $ref: './Coordinate.yml'
+        description: >
+          A coordinate inside the lake; selects no lake if it is inside more than
+          one lake
     required:
       - action

@@ -5,11 +5,15 @@ info:
   description: |
     Services for querying earth science dataset resources.
 
-    The Asset Metadata Service (AMS) is a set of AWS Lambda functions that are
-    invoked directly through the AWS Lambda Invoke API; there is no HTTP endpoint.
-    Access is controlled by IAM (`lambda:InvokeFunction` on the function).
+    The Asset Metadata Service (AMS) has two interfaces:
 
-    Each path in this document has the form `/{function}/{action}`. The function is
+    ## Query functions
+
+    The query functions are AWS Lambda functions that are invoked directly through the
+    AWS Lambda Invoke API; they have no HTTP endpoint. Access is controlled by IAM
+    (`lambda:InvokeFunction` on the function).
+
+    Each query path in this document has the form `/{function}/{action}`. The function is
     deployed as `{stack}-{function}`, and the action is selected by the `action` field of
     the invocation event. The request body is the event and the response is the
     payload returned by the function. For example:
@@ -21,9 +25,25 @@ info:
         response.json
     ```
 
-    Every response contains `envver` and `db`, plus either `result` on success, or
-    `error` and `error_description` on failure. A failed request is still a
+    Every successful response contains `meta`, the metadata of the database that was
+    queried, and `result`. A failed request instead returns `error` and
+    `error_description` (along with `meta` if the database was opened), and is still a
     successful invocation, so check the payload for `error`.
+
+    ## Gateway
+
+    The gateway is an HTTP API for managing the databases behind the query functions.
+    Each gateway API is a `POST` to `https://{hostname}/{api}` with a JSON body, and
+    requires a bearer token issued by the SlideRule authenticator with the `ams:access`
+    scope (a JWT whose audience includes `ams`).
+
+    The APIs that generate a database or rebuild the manifest can run for minutes, so they
+    run asynchronously: each returns a job ID immediately, and the outcome of the job is
+    retrieved with `/status`. Job records are kept for a week after they were last
+    updated. `/jobs` lists the jobs that have not yet finished.
+
+    A newly generated database is not queried until `/build_manifest` is run, which points
+    each query function at the latest database of its dataset.
   version: ${VERSION}
   license:
       name: BSD 3-Clause
@@ -34,6 +54,22 @@ servers:
     description: >
       Direct invocation of the AMS Lambda functions; there is no HTTP server, and each
       path stands for the function `{stack}-{function}` invoked with `{"action": "{action}"}`
+
+tags:
+  - name: ATL03
+    description: ICESat-2 ATL03 geolocation corrections
+  - name: ATL13
+    description: ICESat-2 ATL13 inland water surface height granules
+  - name: ATL24
+    description: ICESat-2 ATL24 near-shore bathymetry granules
+  - name: CASALS 1B
+    description: CASALS level 1B granules
+  - name: IS2GT
+    description: ICESat-2 ground tracks
+  - name: USGS 3DEP
+    description: USGS 3DEP 1-meter elevation granules
+  - name: Gateway
+    description: Management of the AMS databases (HTTP API)
 
 paths:
   /atl03/query:
@@ -56,13 +92,52 @@ paths:
     $ref: 'paths/usgs3dep_query.yml'
   /usgs3dep/info:
     $ref: 'paths/usgs3dep_info.yml'
+  /build_manifest:
+    $ref: 'paths/gateway_build_manifest.yml'
+  /generate_3dep:
+    $ref: 'paths/gateway_generate_3dep.yml'
+  /generate_atl03:
+    $ref: 'paths/gateway_generate_atl03.yml'
+  /generate_atl13:
+    $ref: 'paths/gateway_generate_atl13.yml'
+  /generate_atl24:
+    $ref: 'paths/gateway_generate_atl24.yml'
+  /generate_casals1b:
+    $ref: 'paths/gateway_generate_casals1b.yml'
+  /generate_is2gt:
+    $ref: 'paths/gateway_generate_is2gt.yml'
+  /status:
+    $ref: 'paths/gateway_status.yml'
+  /jobs:
+    $ref: 'paths/gateway_jobs.yml'
 
 components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      description: >
+        OAuth2 authorization code flow. Clients must first register via the
+        registration endpoint to obtain client credentials before initiating
+        the authorization code flow. The gateway accepts the resulting access
+        token (a JWT) as a bearer token.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://login.slideruleearth.io/auth/login
+          tokenUrl: https://login.slideruleearth.io/auth/token
+          scopes:
+            ams:access: Access to the AMS gateway APIs
+      x-client-registration:
+        url: https://login.slideruleearth.io/auth/register
+        description: >
+          Dynamic client registration endpoint. Must be called before initiating
+          the authorization code flow to obtain a client_id and client_secret.
   schemas:
     Envelope:
       $ref: 'components/schemas/Envelope.yml'
     Error:
       $ref: 'components/schemas/Error.yml'
+    Metadata:
+      $ref: 'components/schemas/Metadata.yml'
     Coordinate:
       $ref: 'components/schemas/Coordinate.yml'
     ICESat2QueryParams:
@@ -87,6 +162,26 @@ components:
       $ref: 'components/schemas/USGS3DEPQueryRequest.yml'
     USGS3DEPInfoRequest:
       $ref: 'components/schemas/USGS3DEPInfoRequest.yml'
+    GatewayError:
+      $ref: 'components/schemas/GatewayError.yml'
+    GenerateFromCsvRequest:
+      $ref: 'components/schemas/GenerateFromCsvRequest.yml'
+    GenerateATL13Request:
+      $ref: 'components/schemas/GenerateATL13Request.yml'
+    JobStatusRequest:
+      $ref: 'components/schemas/JobStatusRequest.yml'
+    Job:
+      $ref: 'components/schemas/Job.yml'
+    JobResult:
+      $ref: 'components/schemas/JobResult.yml'
+    ManifestResult:
+      $ref: 'components/schemas/ManifestResult.yml'
+    GenerateResult:
+      $ref: 'components/schemas/GenerateResult.yml'
+    GenerateATL13Result:
+      $ref: 'components/schemas/GenerateATL13Result.yml'
+    Generate3DEPResult:
+      $ref: 'components/schemas/Generate3DEPResult.yml'
   responses:
     ATL03QueryResponse:
       $ref: 'components/responses/ATL03QueryResponse.yml'
@@ -108,3 +203,17 @@ components:
       $ref: 'components/responses/USGS3DEPQueryResponse.yml'
     USGS3DEPInfoResponse:
       $ref: 'components/responses/USGS3DEPInfoResponse.yml'
+    JobAcceptedResponse:
+      $ref: 'components/responses/JobAcceptedResponse.yml'
+    JobStatusResponse:
+      $ref: 'components/responses/JobStatusResponse.yml'
+    JobsResponse:
+      $ref: 'components/responses/JobsResponse.yml'
+    NotFoundResponse:
+      $ref: 'components/responses/NotFoundResponse.yml'
+    UnauthorizedResponse:
+      $ref: 'components/responses/UnauthorizedResponse.yml'
+    TooManyRequestsResponse:
+      $ref: 'components/responses/TooManyRequestsResponse.yml'
+    InternalErrorResponse:
+      $ref: 'components/responses/InternalErrorResponse.yml'
