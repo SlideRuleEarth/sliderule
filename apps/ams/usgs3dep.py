@@ -80,47 +80,45 @@ def generate_gateway_api(event):
 
 def query_api(event, db):
     state = dbutils.query_state()
-    table = db.execute(f"""
-        SELECT *
+    table = db.sql(f"""
+        SELECT id, bbox, start_datetime, assets.elevation.href AS url
         FROM "3depdb"
         {dbutils.build_time_query(state, event, "start_datetime")}
         {dbutils.build_polygon_query(state, event)}
-    """, state['params']).to_arrow_table()
+    """, params=state['params']).to_arrow_table()
     hits = len(table)
     response = {
         "type": "FeatureCollection",
         "features": [],
         "hits": hits
     }
-    for i in range(hits):
-        row = table.slice(i, i+1)
-        assets = row.column("assets")[0].as_py()
-        bbox = row.column("bbox")[0].as_py()
+    for row in table.to_pylist():
+        bbox = row["bbox"]
         minX = bbox["xmin"]
         maxX = bbox["xmax"]
         minY = bbox["ymin"]
         maxY = bbox["ymax"]
         feature = {
             "type": "Feature",
-            "id": str(row.column("id")[0]),
+            "id": row["id"],
             "geometry": {
                 "type": "Polygon",
                 "coordinates": [[[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY], [minX, minY]]]
             },
             "properties": {
-                "datetime": row.column("start_datetime")[0].as_py().isoformat() + "Z",
-                "url": assets["elevation"]["href"]
+                "datetime": row["start_datetime"].isoformat() + "Z",
+                "url": row["url"]
             }
         }
         response["features"].append(feature)
     return response
 
 def info_api(event, db):
-    table = db.execute("""
+    table = db.sql("""
         SELECT *
         FROM "3depdb"
         WHERE id == ?
-    """, [event["id"]]).to_arrow_table().slice(0, 1)
+    """, params=[event["id"]]).to_arrow_table().slice(0, 1)
     row = {}
     for col in table.column_names:
         val = table.column(col)[0]  # get first row value (Arrow scalar)

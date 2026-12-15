@@ -61,7 +61,7 @@ def generate_gateway_api(event):
 
 def query_api(event, db):
     state = dbutils.query_state()
-    table = db.execute(f"""
+    table = db.sql(f"""
         SELECT
             time,
             ST_X(geometry) AS lon,
@@ -70,7 +70,7 @@ def query_api(event, db):
         {dbutils.build_radius_query(state, event)}
         {dbutils.build_time_query(state, event, "time")}
         {dbutils.build_polygon_query(state, event)}
-    """, state['params']).to_arrow_table()
+    """, params=state['params']).to_arrow_table()
     hits = len(table)
     lon = table.column("lon").to_pylist()
     lat = table.column("lat").to_pylist()
@@ -80,14 +80,14 @@ def query_api(event, db):
 def legacy_api(event, db):
     data = {k: event[k] for k in ("lon", "lat", "r", "u") if k in event} # radius search only
     state = dbutils.query_state()
-    table = db.execute(f"""
+    table = db.sql(f"""
         SELECT
             time,
             ST_X(geometry) AS lon,
             ST_Y(geometry) AS lat
         FROM is2gtdb
         {dbutils.build_radius_query(state, data)}
-    """, state['params']).to_arrow_table()
+    """, params=state['params']).to_arrow_table()
     dts = [t.as_py() for t in table.column("time")]
     d = [dt.strftime("%d-%m-%Y") for dt in dts] # dates DD-MM-YYYY
     t = [dt.strftime("%H:%M:%S") for dt in dts] # times HH:MM:SS

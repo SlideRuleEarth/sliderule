@@ -50,14 +50,14 @@ def generate_gateway_api(event):
 
 def query_api(event, db):
     granule = "ATL03" + event["granule"][5:36] + ".h5" # best effort conversion to ATL03 granule name
-    table = db.execute("""
-        SELECT *
+    table = db.sql("""
+        SELECT beam, shift_N_m, shift_E_m, shift_U_m
         FROM atl03db
         WHERE granule == ?
             AND shift_N_m IS NOT NULL
             AND shift_E_m IS NOT NULL
             AND shift_U_m IS NOT NULL
-    """, [granule]).to_arrow_table()
+    """, params=[granule]).to_arrow_table()
     response = {}
     for row in table.to_pylist():
         response[row["beam"]] = {
