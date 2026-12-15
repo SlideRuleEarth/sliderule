@@ -79,13 +79,13 @@ def generate_gateway_api(event):
 # ###############################
 
 def query_api(event, db):
-    state = {'WHERE': False}
+    state = dbutils.query_state()
     table = db.execute(f"""
         SELECT *
         FROM "3depdb"
         {dbutils.build_time_query(state, event, "start_datetime")}
         {dbutils.build_polygon_query(state, event)}
-    """).to_arrow_table()
+    """, state['params']).to_arrow_table()
     hits = len(table)
     response = {
         "type": "FeatureCollection",

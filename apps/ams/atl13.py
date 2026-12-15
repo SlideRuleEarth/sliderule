@@ -195,7 +195,7 @@ def _query_by_coord(db, data):
 # Query Multiple Lakes
 #
 def _query_multiple(db, data):
-    state = {'WHERE': False}
+    state = dbutils.query_state()
     name_filter = dbutils.get_icesat2_name_filter(data)
     if name_filter or ("poly" in data) or ("t0" in data) or ("t1" in data):
         return db.execute(f"""
@@ -204,7 +204,7 @@ def _query_multiple(db, data):
             {dbutils.build_name_filter(state, name_filter)}
             {dbutils.build_polygon_query(state, data)}
             {dbutils.build_time_query(state, data)}
-        """).fetchnumpy()["granule"]
+        """, state['params']).fetchnumpy()["granule"]
     else:
         return None
 

@@ -78,7 +78,7 @@ def generate_gateway_api(event):
 
 def query_api(event, db):
     name_filter = dbutils.get_icesat2_name_filter(event)
-    state = {'WHERE': False}
+    state = dbutils.query_state()
     table = db.execute(f"""
         SELECT *
         FROM atl24db
@@ -90,7 +90,7 @@ def query_api(event, db):
         {dbutils.build_range_query(state, event, "bathy_depth_max", "maxdepth0", "maxdepth1")}
         {dbutils.build_name_filter(state, name_filter, "name")}
         {dbutils.build_polygon_query(state, event)}
-    """).to_arrow_table()
+    """, state['params']).to_arrow_table()
     hits = len(table)
     granules_column = table.column("name")
     unique_granules = pyarrow.compute.unique(granules_column)

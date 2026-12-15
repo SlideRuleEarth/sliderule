@@ -73,13 +73,13 @@ def generate_gateway_api(event):
 # ###############################
 
 def query_api(event, db):
-    state = {'WHERE': False}
+    state = dbutils.query_state()
     table = db.execute(f"""
         SELECT *
         FROM casals1bdb
         {dbutils.build_time_query(state, event)}
         {dbutils.build_polygon_query(state, event)}
-    """).to_arrow_table()
+    """, state['params']).to_arrow_table()
     hits = len(table)
     granules_column = table.column("granule")
     unique_granules = pyarrow.compute.unique(granules_column)
