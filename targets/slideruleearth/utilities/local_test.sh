@@ -15,7 +15,6 @@
 set -u
 cd "$(dirname "$0")/.." # targets/slideruleearth, where the makefile is
 
-MAKE=${MAKE:-make}
 NODE_PORT=9081 # app_port of the node
 STARTUP_TIMEOUT=300 # seconds
 
@@ -93,11 +92,11 @@ if ams_ready; then echo "something is already listening on port $AMS_LOCAL_PORT 
 if curl -s -o /dev/null "$NODE_URL/"; then echo "something is already listening on port $NODE_PORT (the node)" >&2; exit 1; fi
 
 echo "Starting the local AMS server; log in $LOG_DIR/ams-local.log"
-start "$LOG_DIR/ams-local.log" $MAKE --no-print-directory ams-local AMS_LOCAL_PORT="$AMS_LOCAL_PORT"
+start "$LOG_DIR/ams-local.log" make --no-print-directory ams-local AMS_LOCAL_PORT="$AMS_LOCAL_PORT"
 wait_for "local AMS server" ams_ready "${pids[-1]}" "$LOG_DIR/ams-local.log"
 
 echo "Starting the node; log in $LOG_DIR/node.log"
-start "$LOG_DIR/node.log" $MAKE --no-print-directory run AMS_LAMBDA_ENDPOINT="$AMS_URL"
+start "$LOG_DIR/node.log" make --no-print-directory run AMS_LAMBDA_ENDPOINT="$AMS_URL"
 wait_for "node" node_ready "${pids[-1]}" "$LOG_DIR/node.log"
 
-$MAKE --no-print-directory python-test DOMAIN="localhost:$NODE_PORT" CLUSTER=None ARGS="$ARGS"
+make --no-print-directory python-test DOMAIN="localhost:$NODE_PORT" CLUSTER=None ARGS="$ARGS"
