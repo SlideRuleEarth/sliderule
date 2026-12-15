@@ -152,7 +152,8 @@ SystemConfig::SystemConfig(void):
         {"cluster",                     &cluster,                   "Name of the cluster the server belongs to"},
         {"service",                     &service,                   "Orchestrator service the node registers to"},
         {"domain",                      &domain,                    "Domain name associated with the intelligent load balancer the server is registered with"},
-        {"container_registry",          &containerRegistry,         "Name of the Docker container registry used by the SlideRule application"}
+        {"container_registry",          &containerRegistry,         "Name of the Docker container registry used by the SlideRule application"},
+        {"ams_lambda_endpoint",         &amsLambdaEndpoint,         "URL the AMS lambda functions are invoked at, e.g. a local AMS server; empty for AWS"}
     })
 {
     // populate environment variables
@@ -170,6 +171,7 @@ SystemConfig::SystemConfig(void):
     setIfProvided(service, "SERVICE");
     setIfProvided(domain, "DOMAIN");
     setIfProvided(containerRegistry, "CONTAINER_REGISTRY");
+    setIfProvided(amsLambdaEndpoint, "AMS_LAMBDA_ENDPOINT");
 }
 
 /*----------------------------------------------------------------------------

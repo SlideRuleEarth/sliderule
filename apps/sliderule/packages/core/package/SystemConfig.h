@@ -120,6 +120,7 @@ class SystemConfig: public FieldMap<Field>
         FieldElement<string>            service;
         FieldElement<string>            domain;
         FieldElement<string>            containerRegistry;
+        FieldElement<string>            amsLambdaEndpoint; // empty uses aws; otherwise the url of a local ams server (apps/ams/local.py)
 
     private:
 

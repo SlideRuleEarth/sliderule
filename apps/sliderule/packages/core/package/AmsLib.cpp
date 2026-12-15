@@ -107,8 +107,8 @@ AmsLib::rsps_t AmsLib::request (service_t service, const char* parms, int timeou
     // build function name; lambdas are named by their stacks which are named with the domain
     const FString name("ams-%s-%s", SystemConfig::settings().amsLambdaNamespace.value.c_str(), service2name(service));
 
-    // invoke the lambda function and get result
-    string result = LambdaFunction::invoke(name.c_str(), parms, timeout);
+    // invoke the lambda function and get result (at the configured endpoint, if any, e.g. a local ams server)
+    string result = LambdaFunction::invoke(name.c_str(), parms, timeout, SystemConfig::settings().amsLambdaEndpoint.value.c_str());
 
     // parse result
     if(result.empty())

@@ -2,7 +2,7 @@ import io
 import json
 import pytest
 import casals1b
-from tests.conftest import CASALS1B_SEARCH_MASK
+from localdb import CASALS1B_SEARCH_MASK
 
 class MockS3:
     """Serves the local copy of the search mask in place of the one in s3"""

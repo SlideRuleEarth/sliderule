@@ -51,12 +51,17 @@
 
 /*----------------------------------------------------------------------------
  * invoke - "ams-{base domain}-<name>"(<event>) --> response payload
+ *
+ *  the endpoint, when provided and not empty, replaces the AWS endpoint of the
+ *  lambda service, e.g. with the url of a local server (http://localhost:9000)
  *----------------------------------------------------------------------------*/
-string LambdaFunction::invoke(const char* name, const char* event, int timeout)
+string LambdaFunction::invoke(const char* name, const char* event, int timeout, const char* endpoint)
 {
     // setup AWS lambda client
     Aws::Client::ClientConfiguration config;
     config.requestTimeoutMs = timeout * 1000;
+    const bool override_endpoint = (endpoint != NULL) && (endpoint[0] != '\0');
+    if(override_endpoint) config.endpointOverride = endpoint;
     const Aws::Lambda::LambdaClient client(config);
 
     // build request
@@ -90,7 +95,7 @@ string LambdaFunction::invoke(const char* name, const char* event, int timeout)
 
     // failure; return empty string
     const auto& error = outcome.GetError();
-    mlog(CRITICAL, "Failed to invoke lambda function <%s>: %s - %s", name, error.GetExceptionName().c_str(), error.GetMessage().c_str());
+    mlog(CRITICAL, "Failed to invoke lambda function <%s>%s%s: %s - %s", name, override_endpoint ? " at " : "", override_endpoint ? endpoint : "", error.GetExceptionName().c_str(), error.GetMessage().c_str());
     return string();
 }
 

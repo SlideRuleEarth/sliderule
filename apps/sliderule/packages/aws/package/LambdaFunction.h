@@ -44,7 +44,7 @@ class LambdaFunction
 {
     public:
 
-        static string invoke(const char* name, const char* event, int timeout);
+        static string invoke(const char* name, const char* event, int timeout, const char* endpoint=NULL);
         static int luaGet(lua_State* L);
 
 };

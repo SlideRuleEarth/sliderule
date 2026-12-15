@@ -34,6 +34,10 @@
 #		$ make sliderule-test
 #		$ make ams-test
 #
+#	- Run the server code against the AMS code in the working tree instead of the deployed AMS
+#		$ make ams-local # in its own shell; serves the databases in AMS_DATA_DIR (default /data)
+#		$ make run AMS_LAMBDA_ENDPOINT=http://localhost:9000 # in its own shell
+#
 #	- Run and test authenticator
 #		$ make authenticator-test|delete|create
 #
@@ -206,6 +210,9 @@ RUNNER ?= # e.g. valgrind
 BUILD_CONFIG ?= release
 BUILD_CMD ?= sh -c "cd $(ROOT)/targets/slideruleearth && make config-$(BUILD_CONFIG) && make"
 RUN_CMD ?= $(ROOT)/apps/sliderule/scripts/server.lua
+AMS_LAMBDA_ENDPOINT ?= # e.g. http://localhost:9000 to use the server started by ams-local; empty for the deployed AMS
+AMS_LOCAL_PORT ?= 9000
+AMS_DATA_DIR ?= /data
 ARGS ?=
 
 CLANG_VER ?= ""
@@ -258,6 +265,7 @@ run: ## run the node locally
 	SERVICE=localhost \
 	DOMAIN=localhost \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
+	AMS_LAMBDA_ENDPOINT=$(AMS_LAMBDA_ENDPOINT) \
 	$(RUNNER) $(INSTALLDIR)/bin/sliderule $(RUN_CMD)
 
 build: ## build the code using the build environment docker container
@@ -508,6 +516,9 @@ ams-delete: ## deletes the lambda ams functions
 ams-test: ## run ams tests
 	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
+
+ams-local: ## serve the ams query functions in the working tree locally, for `make run AMS_LAMBDA_ENDPOINT=http://localhost:9000`; uses AMS_LOCAL_PORT, AMS_DATA_DIR
+	cd $(ROOT)/apps/ams && AMS_DATA_DIR=$(AMS_DATA_DIR) pixi run --locked python local.py --port $(AMS_LOCAL_PORT)
 
 ########################
 # Recorder Targets
