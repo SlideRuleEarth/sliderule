@@ -79,9 +79,9 @@ def get_icesat2_name_filter(parms):
 #
 # Build Name Filter
 #
-def build_name_filter(clause, name_filter):
+def build_name_filter(clause, name_filter, name_field="granule"):
     if name_filter != None:
-        return f"{__check(clause)} granule LIKE '{name_filter}' ESCAPE '$'"
+        return f"{__check(clause)} {name_field} LIKE '{name_filter}' ESCAPE '$'"
     else:
         return ''
 

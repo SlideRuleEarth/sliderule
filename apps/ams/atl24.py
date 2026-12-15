@@ -88,7 +88,7 @@ def query_api(event, db):
         {dbutils.build_range_query(state, event, "bathy_depth_mean", "meandepth0", "meandepth1")}
         {dbutils.build_range_query(state, event, "bathy_depth_min", "mindepth0", "mindepth1")}
         {dbutils.build_range_query(state, event, "bathy_depth_max", "maxdepth0", "maxdepth1")}
-        {dbutils.build_name_filter(state, name_filter)}
+        {dbutils.build_name_filter(state, name_filter, "name")}
         {dbutils.build_polygon_query(state, event)}
     """).to_arrow_table()
     hits = len(table)

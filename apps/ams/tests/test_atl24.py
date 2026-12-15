@@ -43,3 +43,18 @@ def test_atl24_poly(query):
     ]
     data = query("atl24", {"action": "query", "poly":poly})
     assert data["hits"] == 510
+
+def test_atl24_rgt(query):
+    data = query("atl24", {"action": "query", "t0":"2018-10-14", "t1":"2018-10-15", "rgt":235})
+    assert data["hits"] == 54
+    assert len(data["granules"]) == 9
+    assert all("_0235" in granule for granule in data["granules"])
+    assert "ATL24_20181014001920_02350103_007_01_003_01.h5" in data["granules"]
+
+def test_atl24_granule_filter(query):
+    expected = ["ATL24_20181014001920_02350103_007_01_003_01.h5"]
+    data = query("atl24", {"action": "query", "granule": {"rgt":235, "cycle":1, "region":3}})
+    assert data["hits"] == 6
+    assert data["granules"] == expected
+    data = query("atl24", {"action": "query", "name_filter": "%$_02350103$_%"})
+    assert data["granules"] == expected

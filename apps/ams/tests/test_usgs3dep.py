@@ -22,3 +22,9 @@ def test_dep_poly(query):
     assert data["hits"] == 27
     ids = [feature["id"] for feature in data["features"]]
     assert "USGS_one_meter_x23y432_CO_MesaCo_QL2_UTM12_2016" in ids, f'{ids}'
+
+def test_3dep_id_sql_injection(invoke):
+    # the id is a query parameter, so a quote in it cannot widen the query to every row
+    response = invoke("usgs3dep", {"action": "info", "id": "XXXXX' OR TRUE OR id == '"})
+    assert "error" in response
+    assert "result" not in response

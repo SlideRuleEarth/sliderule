@@ -197,7 +197,7 @@ def _query_by_coord(db, data):
 def _query_multiple(db, data):
     state = {'WHERE': False}
     name_filter = dbutils.get_icesat2_name_filter(data)
-    if name_filter or ("poly" in data) or ("begin_time" in data):
+    if name_filter or ("poly" in data) or ("t0" in data) or ("t1" in data):
         return db.execute(f"""
             SELECT granule
             FROM atl13granules

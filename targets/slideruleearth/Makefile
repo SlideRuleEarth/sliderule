@@ -142,7 +142,7 @@ NODE_CAPACITY ?= 1
 TTL ?= 60
 
 AMS_STACKNAME = ams-$(BASE_DOMAIN)
-AMS_SERVICES = atl03 atl13 atl24 casals1b is2gt usgs3dep
+AMS_SERVICES = atl03 atl13 atl24 casals1b is2gt usgs3dep gateway
 AUTHENTICATOR_STACKNAME = authenticator-$(BASE_DOMAIN)
 PROVISIONER_STACKNAME = provisioner-$(BASE_DOMAIN)
 RUNNER_STACKNAME = runner-$(BASE_DOMAIN)
@@ -491,7 +491,7 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
 						ParameterKey=ProjectFolder,ParameterValue=$(PROJECT_FOLDER) \
 						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
-						ParameterKey=AuthenticatorHostname,ParameterValue=$(AMS_HOSTNAME) \
+						ParameterKey=AmsHostname,ParameterValue=$(AMS_HOSTNAME) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=CorsAllowOrigins,ParameterValue=$(CORS_ALLOW_ORIGINS) \
 						ParameterKey=JwtIssuer,ParameterValue=$(JWT_ISSUER) \

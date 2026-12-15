@@ -116,11 +116,11 @@ def query_api(event, db):
     return response
 
 def info_api(event, db):
-    table = db.execute(f"""
+    table = db.execute("""
         SELECT *
         FROM "3depdb"
-        WHERE id == '{event["id"]}'
-    """).to_arrow_table().slice(0, 1)
+        WHERE id == ?
+    """, [event["id"]]).to_arrow_table().slice(0, 1)
     row = {}
     for col in table.column_names:
         val = table.column(col)[0]  # get first row value (Arrow scalar)

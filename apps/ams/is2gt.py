@@ -68,7 +68,7 @@ def query_api(event, db):
             ST_Y(geometry) AS lat
         FROM is2gtdb
         {dbutils.build_radius_query(state, event)}
-        {dbutils.build_time_query(state, event)}
+        {dbutils.build_time_query(state, event, "time")}
         {dbutils.build_polygon_query(state, event)}
     """).to_arrow_table()
     hits = len(table)
