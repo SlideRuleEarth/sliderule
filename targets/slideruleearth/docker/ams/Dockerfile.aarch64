@@ -13,7 +13,7 @@ RUN pixi install --locked --environment prod
 RUN mkdir -p /opt/duckdb && HOME=/opt/duckdb /app/.pixi/envs/prod/bin/python -c "import duckdb; duckdb.install_extension('httpfs'); duckdb.install_extension('spatial')"
 
 #
-# Runtime stage: lambda base image (includes the runtime interface emulator for local testing)
+# Runtime stage: lambda base image
 #
 FROM public.ecr.aws/lambda/provided:al2023
 

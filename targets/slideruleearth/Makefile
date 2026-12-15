@@ -31,12 +31,16 @@
 #		$ make config-release
 #		$ make
 #		$ make run # in its own shell
-#		$ make sliderule-test
+#		$ make python-test DOMAIN=localhost:9081 CLUSTER=None
 #		$ make ams-test
 #
 #	- Run the server code against the AMS code in the working tree instead of the deployed AMS
 #		$ make ams-local # in its own shell; serves the databases in AMS_DATA_DIR (default /data)
 #		$ make run AMS_LAMBDA_ENDPOINT=http://localhost:9000 # in its own shell
+#
+#	- Run the python client tests against a local node using the AMS code in the working tree;
+#	  starts and stops both itself (the node must already be built)
+#		$ make local-test
 #
 #	- Run and test authenticator
 #		$ make authenticator-test|delete|create
@@ -346,6 +350,9 @@ python-test: ## run python client tests
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage report -m
 
+local-test: ## run python client tests against a local node (run) using the ams code in the working tree (ams-local); build the node first; uses ARGS, AMS_LOCAL_PORT, AMS_DATA_DIR
+	MAKE="$(MAKE)" AMS_LOCAL_PORT=$(AMS_LOCAL_PORT) LOG_DIR=$(STAGE)/local-test ARGS="$(ARGS)" utilities/local_test.sh
+
 cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)
 	cd $(CLI_CLIENT_DIR) && $(PIXI_PUBLISH) python -m build --outdir $(CLI_STAGE_DIR)
@@ -484,9 +491,6 @@ ams-docker-push: ## push ams lambda container image; uses VERSION
 
 ams-update: ams-docker ams-docker-push ## updates the lambda ams functions; uses VERSION
 	for service in $(AMS_SERVICES); do aws lambda update-function-code --function-name $(AMS_STACKNAME)-$$service --image-uri $(CONTAINER_REGISTRY)/ams:$(VERSION) > /dev/null || exit 1; done
-
-ams-run: ## run ams lambda container image locally (runtime interface emulator on port 9000); uses VERSION, HANDLER
-	docker run --rm -p 9000:8080 --platform linux/arm64 $(CONTAINER_REGISTRY)/ams:$(VERSION) $(HANDLER)
 
 ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses VERSION
 	aws cloudformation create-stack \
