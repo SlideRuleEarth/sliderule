@@ -4,6 +4,7 @@ import uuid
 import time
 import base64
 import boto3
+from boto3.dynamodb.conditions import Attr
 import traceback
 from datetime import datetime, timezone
 from ams import *
@@ -25,6 +26,7 @@ JOBS_TABLE = os.environ.get("JOBS_TABLE")
 # ###############################
 
 JOB_TTL = 7 * 24 * 60 * 60 # seconds that a job record is kept
+ACTIVE_JOB_STATUSES = ["pending", "running"] # statuses of jobs that have not yet finished
 
 # all gateway apis run asynchronously; the caller gets back a job id to poll with the status api
 GATEWAY_APIS = {
@@ -77,15 +79,31 @@ def set_job(job_id, action, status, **fields):
         "ttl": int(time.time()) + JOB_TTL
     } | fields)
 
+def job_from_item(item):
+    """Convert a dynamodb item into a job record that can be serialized to json."""
+    job = {key: value for key, value in item.items() if key != "ttl"} # ttl is a dynamodb Decimal, which json cannot serialize
+    if "result" in job:
+        job["result"] = json.loads(job["result"])
+    return job
+
 def get_job(job_id):
     """Return the record of a job, or None if there is no such job."""
     item = _jobs.get_item(Key={"id": job_id}).get("Item")
     if item is None:
         return None
-    job = {key: value for key, value in item.items() if key != "ttl"} # ttl is a dynamodb Decimal, which json cannot serialize
-    if "result" in job:
-        job["result"] = json.loads(job["result"])
-    return job
+    return job_from_item(item)
+
+def get_active_jobs():
+    """Return the records of all jobs that are pending or running, oldest first."""
+    scan_args = {"FilterExpression": Attr("status").is_in(ACTIVE_JOB_STATUSES)}
+    jobs = []
+    while True:
+        response = _jobs.scan(**scan_args)
+        jobs += [job_from_item(item) for item in response.get("Items", [])]
+        if "LastEvaluatedKey" not in response:
+            break
+        scan_args["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+    return sorted(jobs, key=lambda job: job["updated"]) # iso timestamps sort chronologically
 
 # ###############################
 # Request Handlers
@@ -102,17 +120,23 @@ def start_job(action, request, context):
     )
     return json_response(202, {"job_id": job_id, "status": "pending"})
 
-def run_job(event):
+def run_job(event, context):
     """Run a job in the asynchronous invocation; the return value is discarded, so the outcome goes in the job record."""
     job_id = event["job_id"]
     action = event["async_action"]
-    set_job(job_id, action, "running")
+    # identifies the invocation running the job, so its logs can be found
+    invocation = {
+        "lambda": context.function_name,
+        "request_id": context.aws_request_id,
+        "log_stream": context.log_stream_name
+    }
+    set_job(job_id, action, "running", **invocation)
     try:
         result = GATEWAY_APIS[action](event["request"])
-        set_job(job_id, action, "complete", result=json.dumps(result))
+        set_job(job_id, action, "complete", result=json.dumps(result), **invocation)
     except Exception as e:
         traceback.print_exc()
-        set_job(job_id, action, "error", error=f'{e}')
+        set_job(job_id, action, "error", error=f'{e}', **invocation)
 
 def job_status(request):
     """Return the record of the job named in the request."""
@@ -124,6 +148,10 @@ def job_status(request):
         })
     return json_response(200, job)
 
+def list_jobs():
+    """Return the records of all jobs that have not yet finished."""
+    return json_response(200, {"jobs": get_active_jobs()})
+
 # ###############################
 # Lambdas
 # ###############################
@@ -131,7 +159,7 @@ def job_status(request):
 def lambda_main(event, context):
     # asynchronous invocation made by start_job (api gateway events never carry this key)
     if "async_action" in event:
-        return run_job(event)
+        return run_job(event, context)
     # request from api gateway
     try:
         action = event["pathParameters"]["proxy"]
@@ -143,6 +171,8 @@ def lambda_main(event, context):
             return start_job(action, request, context)
         elif action == "status":
             return job_status(request)
+        elif action == "jobs":
+            return list_jobs()
         else:
             return json_response(404, {
                 'error': 'not_found',
