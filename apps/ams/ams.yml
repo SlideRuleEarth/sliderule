@@ -16,8 +16,6 @@ Parameters:
     Type: String
   ProjectFolder:
     Type: String
-  ProjectPublicBucket:
-    Type: String
   AmsHostname:
     Type: String
   CertificateArn:
