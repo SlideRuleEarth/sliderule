@@ -21,7 +21,12 @@ class Tool:
     def status(self):
         job_id = self.args.job_id or self.database.last_job_id
         if not job_id: raise RuntimeError("Missing job id")
-        return self.session.gateway_request("status", subdomain="ams", data={"job_id": self.args.job_id})
+        if job_id in self.database.jobs:
+            return self.database.jobs[job_id]
+        response = self.session.gateway_request("status", subdomain="ams", data={"job_id": self.args.job_id})
+        if response and "id" in response:
+            self.database.add_job(response["id"], response)
+        return response
 
     # jobs
     def jobs(self):
@@ -37,19 +42,23 @@ class Tool:
 
     # generate_atl13
     def generate_atl13(self):
-        return self.session.gateway_request("generate_atl13", subdomain="ams", data={})
+        return self.session.gateway_request("generate_atl13", subdomain="ams", data={
+            "shapefile": self.args.shapefile,
+            "mappings": self.args.mappings,
+            "granules": self.args.granules
+        })
 
     # generate_atl24
     def generate_atl24(self):
-        return self.session.gateway_request("generate_atl24", subdomain="ams", data={})
+        return self.session.gateway_request("generate_atl24", subdomain="ams", data={"csv_file": self.args.csv_file})
 
     # generate_casals1b
     def generate_casals1b(self):
-        return self.session.gateway_request("generate_casals1b", subdomain="ams", data={})
+        return self.session.gateway_request("generate_casals1b", subdomain="ams", data={"csv_file": self.args.csv_file})
 
     # generate_is2gt
     def generate_is2gt(self):
-        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={})
+        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={"csv_file": self.args.csv_file})
 
     # generate_3dep
     def generate_3dep(self):
@@ -59,6 +68,11 @@ class Tool:
     def authenticate(self):
         return self.session.authenticate(force_login=True)
 
+    # Finish
+    def finish(self):
+        if not self.args.ro:
+            # save database
+            self.database.write()
 
 #########################################
 # Main
@@ -79,50 +93,50 @@ def main():
     # status
     status = subparsers.add_parser("status", parents=[common], help="status a specific job")
     status.add_argument('--job_id',         type=str,               default=None)
-    status.set_defaults(func=Tool.status)
+    status.set_defaults(func=Tool.status, ro=True)
 
     # jobs
     jobs = subparsers.add_parser("jobs", parents=[common], help="list the active jobs")
-    jobs.set_defaults(func=Tool.jobs)
+    jobs.set_defaults(func=Tool.jobs, ro=True)
 
     # manifest
     manifest = subparsers.add_parser("manifest", parents=[common], help="build and update the manifest")
-    manifest.set_defaults(func=Tool.manifest)
+    manifest.set_defaults(func=Tool.manifest, ro=False)
 
     # atl03
     atl03 = subparsers.add_parser("atl03", parents=[common], help="update atl03 product")
     atl03.add_argument('--csv_file',        type=str,               required=True) # conus_perbeam_corrections_draft2.csv
-    atl03.set_defaults(func=Tool.generate_atl03)
+    atl03.set_defaults(func=Tool.generate_atl03, ro=False)
 
     # atl13
     atl13 = subparsers.add_parser("atl13", parents=[common], help="update atl13 product")
     atl13.add_argument('--shapefile',       type=str,               default="ATL13_Inland_Water_Body_Mask_v3_20191220.shp")
     atl13.add_argument('--mappings',        type=str,               default="atl13_mappings.json")
     atl13.add_argument('--granules',        type=str,               default="atl13_granules.csv")
-    atl13.set_defaults(func=Tool.generate_atl13)
+    atl13.set_defaults(func=Tool.generate_atl13, ro=False)
 
     # atl24
     atl24 = subparsers.add_parser("atl24", parents=[common], help="update atl24 product")
     atl24.add_argument('--csv_file',        type=str,               default="atl24_v3_granule_collection.csv")
-    atl24.set_defaults(func=Tool.generate_atl24)
+    atl24.set_defaults(func=Tool.generate_atl24, ro=False)
 
     # casals1b
     casals1b = subparsers.add_parser("casals1b", parents=[common], help="update casals1b product")
     casals1b.add_argument('--csv_file',     type=str,               default="casals1b_collection.csv")
-    casals1b.set_defaults(func=Tool.generate_casals1b)
+    casals1b.set_defaults(func=Tool.generate_casals1b, ro=False)
 
     # is2gt
     is2gt = subparsers.add_parser("is2gt", parents=[common], help="update is2gt product")
-    is2gt.add_argument('--csv_file',        type=str,               default=None)
-    is2gt.set_defaults(func=Tool.generate_is2gt)
+    is2gt.add_argument('--csv_file',        type=str,               default=None) # is2gt_initial_input.csv
+    is2gt.set_defaults(func=Tool.generate_is2gt, ro=False)
 
     # 3dep
     usgs3dep = subparsers.add_parser("usgs3dep", parents=[common], help="update 3dep product")
-    usgs3dep.set_defaults(func=Tool.generate_3dep)
+    usgs3dep.set_defaults(func=Tool.generate_3dep, ro=False)
 
     # authenticate
     authenticate = subparsers.add_parser("authenticate", parents=[common], help="force re-authentication of user account")
-    authenticate.set_defaults(func=Tool.authenticate)
+    authenticate.set_defaults(func=Tool.authenticate, ro=True)
 
     # parse command line
     args = parser.parse_args()
@@ -131,13 +145,21 @@ def main():
     tool = Tool(args)
 
     # route command
+    exit_status = 0
     try:
         result = args.func(tool)
         if result:
             print(f'{json.dumps(result, indent=2)}')
+            if "job_id" in result:
+                tool.database.set_last_job(result["job_id"])
     except Exception as e:
-        if args.verbose: raise
         print(f"Unhandled error: {e}", file=sys.stderr)
+        exit_status = 1
+    finally:
+        tool.finish()
+
+    # return back to caller
+    sys.exit(exit_status)
 
 # running via direct invocation
 if __name__ == "__main__": main()

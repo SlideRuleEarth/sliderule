@@ -35,6 +35,14 @@ class Database:
     def last_job_id(self):
         return self.database["last_job_id"]
 
+    # Add job
+    def add_job(self, job_id, job):
+        self.database["jobs"][job_id] = job
+
+    # Set last job id
+    def set_last_job(self, job_id):
+        self.database["last_job_id"] = job_id
+
     # Write database out to file
     def write(self, filename=None):
         filename = filename or self.filename
