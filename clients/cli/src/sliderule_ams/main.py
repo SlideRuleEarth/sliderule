@@ -23,7 +23,7 @@ class Tool:
         if not job_id: raise RuntimeError("Missing job id")
         if job_id in self.database.jobs:
             return self.database.jobs[job_id]
-        response = self.session.gateway_request("status", subdomain="ams", data={"job_id": self.args.job_id})
+        response = self.session.gateway_request("status", subdomain="ams", data={"job_id": job_id})
         if response and "id" in response:
             self.database.add_job(response["id"], response)
         return response
@@ -93,7 +93,7 @@ def main():
     # status
     status = subparsers.add_parser("status", parents=[common], help="status a specific job")
     status.add_argument('--job_id',         type=str,               default=None)
-    status.set_defaults(func=Tool.status, ro=True)
+    status.set_defaults(func=Tool.status, ro=False)
 
     # jobs
     jobs = subparsers.add_parser("jobs", parents=[common], help="list the active jobs")
