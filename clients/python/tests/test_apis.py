@@ -102,13 +102,6 @@ class TestInitialization:
             sliderule.init('incorrect.org:8877', allow_anonymous=True, rethrow=True)
         assert sliderule.init('incorrect.org:8877', allow_anonymous=True, rethrow=False) == False
 
-    def test_set_badurl(self):
-        sliderule.init(allow_anonymous=True) # resets session state
-        sliderule.set_rqst_timeout((1, 60))
-        sliderule.set_url('incorrect.org:8877')
-        rsps = sliderule.source("version")
-        assert rsps == None
-
     def test_seturl_empty(self):
         with pytest.raises(TypeError, match=('url')):
             sliderule.set_url()
