@@ -390,8 +390,10 @@ sliderule-buildenv-docker: ## build and push sliderule build environment docker 
 
 sliderule-docker: ## build sliderule docker image using buildenv container; needs VERSION
 	-rm -Rf $(SLIDERULE_STAGE_DIR)
-	mkdir -p $(SLIDERULE_STAGE_DIR)
-	rsync -a $(ROOT) $(SLIDERULE_STAGE_DIR) --exclude build --exclude stage
+	mkdir -p $(SLIDERULE_STAGE_DIR)/sliderule
+	# stage only git-tracked files (as they are in the working tree), plus .git for the commit info baked in by cmake
+	cd $(ROOT) && git ls-files -z | rsync -a --from0 --files-from=- --ignore-missing-args ./ $(SLIDERULE_STAGE_DIR)/sliderule
+	rsync -a $(ROOT)/.git $(SLIDERULE_STAGE_DIR)/sliderule
 	cp docker/sliderule/Dockerfile.runtime $(SLIDERULE_STAGE_DIR)/Dockerfile
 	cp docker/sliderule/docker-entrypoint.sh $(SLIDERULE_STAGE_DIR)/
 	cd $(SLIDERULE_STAGE_DIR); docker build $(DOCKEROPTS) --build-arg repo=$(CONTAINER_REGISTRY) -t $(CONTAINER_REGISTRY)/sliderule:$(VERSION) .

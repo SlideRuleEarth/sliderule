@@ -101,7 +101,6 @@ def main():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--domain',         type=str,               default="slideruleearth.io")
     common.add_argument('--database',       type=Path,              default=Path.home() / ".cache" / "sliderule" / "ams_database.json")
-    common.add_argument('--timezone',       type=str,               default="America/New_York")
 
     # status
     status = subparsers.add_parser("status", parents=[common], help="status a specific job")
@@ -150,7 +149,7 @@ def main():
 
     # is2gt
     is2gt = subparsers.add_parser("is2gt", parents=[common], help="update is2gt product")
-    is2gt.add_argument('--csv_file',        type=str,               default=None) # is2gt_initial_input.csv
+    is2gt.add_argument('--csv_file',        type=str,               required=True) # is2gt_initial_input.csv
     is2gt.set_defaults(func=Tool.generate_is2gt, ro=False)
 
     # 3dep

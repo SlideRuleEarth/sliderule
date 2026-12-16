@@ -45,6 +45,7 @@ project:
         - file: api_reference/raster.md
     - title: Python CLI Reference
       children:
+        - file: cli_reference/sliderule-ams.md
         - file: cli_reference/sliderule-cluster.md
         - file: cli_reference/sliderule-provisioner.md
         - file: cli_reference/sliderule-recorder.md
