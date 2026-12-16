@@ -40,7 +40,8 @@ info:
     The APIs that generate a database or rebuild the manifest can run for minutes, so they
     run asynchronously: each returns a job ID immediately, and the outcome of the job is
     retrieved with `/status`. Job records are kept for a week after they were last
-    updated. `/jobs` lists the jobs that have not yet finished.
+    updated. `/jobs` lists the jobs that have not yet finished, and `/info` returns the
+    environment version and the database each query function uses.
 
     A newly generated database is not queried until `/build_manifest` is run, which points
     each query function at the latest database of its dataset.
@@ -110,6 +111,8 @@ paths:
     $ref: 'paths/gateway_status.yml'
   /jobs:
     $ref: 'paths/gateway_jobs.yml'
+  /info:
+    $ref: 'paths/gateway_info.yml'
 
 components:
   securitySchemes:
@@ -209,6 +212,8 @@ components:
       $ref: 'components/responses/JobStatusResponse.yml'
     JobsResponse:
       $ref: 'components/responses/JobsResponse.yml'
+    InfoResponse:
+      $ref: 'components/responses/InfoResponse.yml'
     NotFoundResponse:
       $ref: 'components/responses/NotFoundResponse.yml'
     UnauthorizedResponse:

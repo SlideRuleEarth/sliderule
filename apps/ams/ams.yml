@@ -48,7 +48,6 @@ Globals:
         DOMAIN: !Ref Domain
         PROJECT_BUCKET: !Ref ProjectBucket
         PROJECT_FOLDER: !Ref ProjectFolder
-        PROJECT_PUBLIC_BUCKET: !Ref ProjectPublicBucket
         MANIFEST_TABLE: !Sub '${AWS::StackName}-manifest'
 
 Resources:
@@ -223,7 +222,6 @@ Resources:
               - Effect: Allow
                 Action: "s3:PutObject"
                 Resource:
-                  - !Sub "arn:aws:s3:::${ProjectPublicBucket}/${AWS::StackName}/*"
                   - !Sub "arn:aws:s3:::${ProjectBucket}/${ProjectFolder}/ams/*"
         - PolicyName: !Sub "${AWS::StackName}-DynamoDBAccessPolicy"
           PolicyDocument:

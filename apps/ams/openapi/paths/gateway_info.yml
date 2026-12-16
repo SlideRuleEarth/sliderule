@@ -1,0 +1,29 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: Info
+  summary: Get the environment version and the manifest
+  description: >
+    Return the environment version of the deployed AMS, and the manifest entry of each
+    dataset: the database its query function uses. Returns immediately.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: false
+    description: Not used; may be omitted or an empty object
+    content:
+      application/json:
+        schema:
+          type: object
+  responses:
+    '200':
+      $ref: '../components/responses/InfoResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

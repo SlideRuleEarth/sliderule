@@ -12,7 +12,6 @@ STACK_NAME = os.environ.get("STACK_NAME")
 DOMAIN = os.environ.get("DOMAIN")
 PROJECT_BUCKET = os.environ.get("PROJECT_BUCKET")
 PROJECT_FOLDER = os.environ.get("PROJECT_FOLDER")
-PROJECT_PUBLIC_BUCKET = os.environ.get("PROJECT_PUBLIC_BUCKET")
 ENVIRONMENT_VERSION = os.environ.get('ENVIRONMENT_VERSION')
 MANIFEST_TABLE = os.environ.get("MANIFEST_TABLE")
 

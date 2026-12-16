@@ -29,6 +29,7 @@ JOB_TTL = 7 * 24 * 60 * 60 # seconds that a job record is kept
 ACTIVE_JOB_STATUSES = ["pending", "running"] # statuses of jobs that have not yet finished
 
 # all gateway apis run asynchronously; the caller gets back a job id to poll with the status api
+# (status, jobs, and info are handled separately in lambda_main, and return immediately)
 GATEWAY_APIS = {
     "build_manifest": build_manifest_gateway_api,
     "generate_3dep": usgs3dep.generate_gateway_api,
@@ -152,6 +153,19 @@ def list_jobs():
     """Return the records of all jobs that have not yet finished."""
     return json_response(200, {"jobs": get_active_jobs()})
 
+def get_info():
+    """Return the environment version and the database each catalog product is using."""
+    manifest = {}
+    for product in CATALOG:
+        try:
+            manifest[product] = read_manifest(product)
+        except RuntimeError:
+            manifest[product] = None
+    return json_response(200, {
+        "environment_version": ENVIRONMENT_VERSION,
+        "manifest": manifest
+    })
+
 # ###############################
 # Lambdas
 # ###############################
@@ -173,6 +187,8 @@ def lambda_main(event, context):
             return job_status(request)
         elif action == "jobs":
             return list_jobs()
+        elif action == "info":
+            return get_info()
         else:
             return json_response(404, {
                 'error': 'not_found',

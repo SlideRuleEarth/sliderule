@@ -1,0 +1,23 @@
+description: The environment version and the manifest
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        environment_version:
+          type: string
+          description: Version of the environment the AMS was deployed from
+        manifest:
+          type: object
+          description: >
+            Map of every dataset to the database its query function uses; a dataset with
+            no manifest entry (`build_manifest` has not found a database for it) is `null`
+          additionalProperties:
+            type: string
+            nullable: true
+          example:
+            atl24r3: s3://{bucket}/{folder}/ams/atl24r3-2026-10-29-13-05-00.db
+            is2gt: s3://{bucket}/{folder}/ams/is2gt-2026-07-28-12-48-00.db
+      required:
+        - environment_version
+        - manifest

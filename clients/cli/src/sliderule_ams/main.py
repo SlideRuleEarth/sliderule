@@ -32,6 +32,10 @@ class Tool:
     def jobs(self):
         return self.session.gateway_request("jobs", subdomain="ams", data={})
 
+    # info
+    def info(self):
+        return self.session.gateway_request("info", subdomain="ams", data={})
+
     # manifest
     def manifest(self):
         return self.session.gateway_request("build_manifest", subdomain="ams", data={})
@@ -98,6 +102,10 @@ def main():
     # jobs
     jobs = subparsers.add_parser("jobs", parents=[common], help="list the active jobs")
     jobs.set_defaults(func=Tool.jobs, ro=True)
+
+    # info
+    info = subparsers.add_parser("info", parents=[common], help="show the environment version and manifest")
+    info.set_defaults(func=Tool.info, ro=True)
 
     # manifest
     manifest = subparsers.add_parser("manifest", parents=[common], help="build and update the manifest")

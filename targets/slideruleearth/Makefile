@@ -499,7 +499,6 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 						ParameterKey=Domain,ParameterValue=$(DOMAIN) \
 						ParameterKey=ProjectBucket,ParameterValue=$(PROJECT_BUCKET) \
 						ParameterKey=ProjectFolder,ParameterValue=$(PROJECT_FOLDER) \
-						ParameterKey=ProjectPublicBucket,ParameterValue=$(PROJECT_PUBLIC_BUCKET) \
 						ParameterKey=AmsHostname,ParameterValue=$(AMS_HOSTNAME) \
 						ParameterKey=CertificateArn,ParameterValue=$(CERTIFICATE_ARN) \
 						ParameterKey=CorsAllowOrigins,ParameterValue=$(CORS_ALLOW_ORIGINS) \

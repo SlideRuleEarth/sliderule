@@ -93,6 +93,17 @@ def jobs(monkeypatch):
     return table
 
 @pytest.fixture
+def manifest(monkeypatch):
+    """Replace the manifest with an in-memory one; read_manifest raises on a missing entry, as ams.read_manifest does"""
+    entries = {}
+    def read_manifest(key):
+        if key not in entries:
+            raise RuntimeError(f"Missing {key}")
+        return entries[key]
+    monkeypatch.setattr(gateway, "read_manifest", read_manifest)
+    return entries
+
+@pytest.fixture
 def invocations(monkeypatch):
     client = MockLambda()
     monkeypatch.setattr(gateway, "_lambda", client)
@@ -227,6 +238,27 @@ def test_jobs_none(call):
     status, body = call("jobs", {})
     assert status == 200
     assert body == {"jobs": []}
+
+def test_info(call, manifest):
+    # every catalog product is listed, including one with no manifest entry
+    for product in gateway.CATALOG:
+        if product != "3dep":
+            manifest[product] = f"s3://bucket/folder/ams/{product}-2026-12-15-00-00-00.db"
+    status, body = call("info")
+    assert status == 200
+    assert body["environment_version"] == "v0.0.0-test"
+    assert sorted(body["manifest"]) == sorted(gateway.CATALOG)
+    assert body["manifest"]["atl24r3"] == "s3://bucket/folder/ams/atl24r3-2026-12-15-00-00-00.db"
+    assert body["manifest"]["3dep"] is None
+
+def test_info_error(call, monkeypatch):
+    # a failure to read the manifest is an error, not a missing entry
+    def read_manifest(key):
+        raise ConnectionError("dynamodb unreachable")
+    monkeypatch.setattr(gateway, "read_manifest", read_manifest)
+    status, body = call("info")
+    assert status == 500
+    assert body["error"] == "internal_error"
 
 def test_base64_body(call, invocations):
     status, body = call("generate_atl24", REQUESTS["generate_atl24"], base64_encoded=True)
