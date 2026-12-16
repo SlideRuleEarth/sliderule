@@ -9,8 +9,8 @@ import validation
 # #######################
 # Mocks
 #
-#   The gateway's aws clients are replaced: the jobs table is held in memory, and invoking
-#   the lambda only records the invocation, which a test runs by passing its payload back to
+#   The gateway's aws clients are replaced: the jobs table and the log streams are held in
+#   memory, and invoking the lambda only records the invocation, which a test runs by passing its payload back to
 #   the handler (as the lambda service would). The gateway apis are replaced as well, so no
 #   database is generated.
 # #######################
@@ -39,6 +39,21 @@ class MockTable:
         if start + self.page_size < len(ids):
             response["LastEvaluatedKey"] = {"id": page[-1]}
         return response
+
+class MockLogs:
+    """In-memory cloudwatch logs; get_log_events reads page_size events at a time, and returns the token it was given at the end of the stream, as cloudwatch does"""
+    def __init__(self, page_size=3):
+        self.streams = {}
+        self.page_size = page_size
+        self.reads = 0
+    def get_log_events(self, logGroupName, logStreamName, startFromHead, nextToken=None):
+        assert logGroupName == gateway.LOG_GROUP
+        assert startFromHead
+        self.reads += 1
+        messages = self.streams.get(logStreamName, [])
+        start = int(nextToken[2:]) if nextToken else 0
+        page = messages[start:start + self.page_size]
+        return {"events": [{"message": message} for message in page], "nextForwardToken": f"f/{start + len(page)}"}
 
 class MockLambda:
     """Records each invocation instead of making it"""
@@ -102,6 +117,12 @@ def manifest(monkeypatch):
         return entries[key]
     monkeypatch.setattr(gateway, "read_manifest", read_manifest)
     return entries
+
+@pytest.fixture
+def logs(monkeypatch):
+    client = MockLogs()
+    monkeypatch.setattr(gateway, "_logs", client)
+    return client
 
 @pytest.fixture
 def invocations(monkeypatch):
@@ -212,6 +233,80 @@ def test_status_unknown_job(call):
     status, body = call("status", {"job_id": "00000000-0000-0000-0000-000000000000"})
     assert status == 404
     assert body["error"] == "not_found"
+
+def invocation_logs(request_id, lines, end=True):
+    """Return the log messages of an invocation, as lambda writes them"""
+    messages = [f"START RequestId: {request_id} Version: $LATEST\n"] + [f"{line}\n" for line in lines]
+    if end:
+        messages += [f"END RequestId: {request_id}\n", f"REPORT RequestId: {request_id}\tDuration: 1.00 ms\n"]
+    return messages
+
+def run_logged_job(call, invocations, logs, lines, end=True):
+    """Start and run a job whose invocation shares its log stream with the ones before and after it; returns the job id and the job's messages"""
+    job_id = call("generate_atl24", REQUESTS["generate_atl24"])[1]["job_id"]
+    run(invocations[0])
+    messages = invocation_logs(CONTEXT.aws_request_id, lines, end)
+    logs.streams[CONTEXT.log_stream_name] = (
+        invocation_logs("11111111-1111-1111-1111-111111111111", ["before"]) +
+        messages +
+        (invocation_logs("22222222-2222-2222-2222-222222222222", ["after"]) if end else [])
+    )
+    return job_id, messages
+
+def test_logs(call, invocations, apis, logs):
+    job_id, messages = run_logged_job(call, invocations, logs, [f"line {i}" for i in range(10)])
+    status, body = call("logs", {"job_id": job_id})
+    assert status == 200
+    assert body == {"job_id": job_id, "logs": "".join(messages[:-1]), "truncated": False} # through the END line
+    assert logs.reads > 1
+
+def test_logs_running(call, invocations, apis, logs):
+    job_id, messages = run_logged_job(call, invocations, logs, ["line 0", "line 1"], end=False)
+    status, body = call("logs", {"job_id": job_id})
+    assert status == 200
+    assert body["logs"] == "".join(messages)
+    assert not body["truncated"]
+
+def test_logs_pending(call, logs):
+    job_id = call("generate_atl24", REQUESTS["generate_atl24"])[1]["job_id"]
+    status, body = call("logs", {"job_id": job_id})
+    assert status == 200
+    assert body == {"job_id": job_id, "logs": "", "truncated": False}
+    assert logs.reads == 0
+
+@pytest.mark.parametrize("tail", [False, True])
+def test_logs_truncated(call, invocations, apis, logs, monkeypatch, tail):
+    job_id, messages = run_logged_job(call, invocations, logs, [f'line "{i}"' for i in range(10)])
+    messages = messages[:-1] # through the END line
+    kept = messages[-4:] if tail else messages[:4]
+    monkeypatch.setattr(gateway, "MAX_LOGS_SIZE", sum(gateway.log_size(message) for message in kept))
+    status, body = call("logs", {"job_id": job_id, "tail": tail})
+    assert status == 200
+    assert body["logs"] == "".join(kept)
+    assert body["truncated"]
+
+@pytest.mark.parametrize("tail", [False, True])
+def test_logs_fit_response(call, invocations, apis, logs, tail):
+    # more logs than fit in a lambda response, with characters that json escapes
+    job_id, messages = run_logged_job(call, invocations, logs, [f'{i:06d} "quoted" \\path\ttab' + "x" * 200 for i in range(40000)])
+    logs.page_size = 10000
+    response = gateway.lambda_main({"pathParameters": {"proxy": "logs"}, "body": json.dumps({"job_id": job_id, "tail": tail})}, CONTEXT)
+    size = len(json.dumps(response))
+    assert 6 * 1024 * 1024 - 128 * 1024 < size <= 6 * 1024 * 1024
+    body = json.loads(response["body"])
+    assert body["truncated"]
+    if tail:
+        assert body["logs"].endswith(messages[-2]) # through the END line
+        assert not body["logs"].startswith(messages[0])
+    else:
+        assert body["logs"].startswith(messages[0])
+        assert messages[-2] not in body["logs"]
+
+def test_logs_unknown_job(call, logs):
+    status, body = call("logs", {"job_id": "00000000-0000-0000-0000-000000000000"})
+    assert status == 404
+    assert body["error"] == "not_found"
+    assert logs.reads == 0
 
 def test_status_missing_job_id(call):
     status, body = call("status", {}, validate_request=False)

@@ -40,8 +40,9 @@ info:
     The APIs that generate a database or rebuild the manifest can run for minutes, so they
     run asynchronously: each returns a job ID immediately, and the outcome of the job is
     retrieved with `/status`. Job records are kept for a week after they were last
-    updated. `/jobs` lists the jobs that have not yet finished, and `/info` returns the
-    environment version and the database each query function uses.
+    updated. `/logs` returns the logs of a job, `/jobs` lists the jobs that have not yet
+    finished, and `/info` returns the environment version and the database each query
+    function uses.
 
     A newly generated database is not queried until `/build_manifest` is run, which points
     each query function at the latest database of its dataset.
@@ -113,6 +114,8 @@ paths:
     $ref: 'paths/gateway_jobs.yml'
   /info:
     $ref: 'paths/gateway_info.yml'
+  /logs:
+    $ref: 'paths/gateway_logs.yml'
 
 components:
   securitySchemes:
@@ -173,6 +176,8 @@ components:
       $ref: 'components/schemas/GenerateATL13Request.yml'
     JobStatusRequest:
       $ref: 'components/schemas/JobStatusRequest.yml'
+    JobLogsRequest:
+      $ref: 'components/schemas/JobLogsRequest.yml'
     Job:
       $ref: 'components/schemas/Job.yml'
     JobResult:
@@ -210,6 +215,8 @@ components:
       $ref: 'components/responses/JobAcceptedResponse.yml'
     JobStatusResponse:
       $ref: 'components/responses/JobStatusResponse.yml'
+    JobLogsResponse:
+      $ref: 'components/responses/JobLogsResponse.yml'
     JobsResponse:
       $ref: 'components/responses/JobsResponse.yml'
     InfoResponse:

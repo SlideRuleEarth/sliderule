@@ -21,12 +21,21 @@ class Tool:
     def status(self):
         job_id = self.args.job_id or self.database.last_job_id
         if not job_id: raise RuntimeError("Missing job id")
-        if job_id in self.database.jobs:
-            return self.database.jobs[job_id]
         response = self.session.gateway_request("status", subdomain="ams", data={"job_id": job_id})
         if response and "id" in response:
             self.database.add_job(response["id"], response)
         return response
+
+    # logs
+    def logs(self):
+        job_id = self.args.job_id or self.database.last_job_id
+        if not job_id: raise RuntimeError("Missing job id")
+        response = self.session.gateway_request("logs", subdomain="ams", data={"job_id": job_id, "tail": self.args.tail})
+        if not response or "logs" not in response:
+            return response # error is printed by main
+        print(response["logs"], end="")
+        if response["truncated"]:
+            print(f'Logs truncated to fit in the response; showing the {"last" if self.args.tail else "first"} part', file=sys.stderr)
 
     # jobs
     def jobs(self):
@@ -98,6 +107,12 @@ def main():
     status = subparsers.add_parser("status", parents=[common], help="status a specific job")
     status.add_argument('--job_id',         type=str,               default=None)
     status.set_defaults(func=Tool.status, ro=False)
+
+    # logs
+    logs = subparsers.add_parser("logs", parents=[common], help="show the logs of a specific job")
+    logs.add_argument('--job_id',           type=str,               default=None)
+    logs.add_argument('--tail',             action='store_true',    help="if the logs are truncated, show the end instead of the start")
+    logs.set_defaults(func=Tool.logs, ro=True)
 
     # jobs
     jobs = subparsers.add_parser("jobs", parents=[common], help="list the active jobs")

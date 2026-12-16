@@ -43,7 +43,8 @@ properties:
     type: string
     description: >
       CloudWatch log stream of the Lambda invocation running the job, in the log group
-      `/aws/lambda/{lambda}`; present once the job is running
+      `/aws/lambda/{stack}` that all of the AMS functions share; present once the job is
+      running. `/logs` returns the messages of the job from it
   result:
     allOf:
       - $ref: './JobResult.yml'

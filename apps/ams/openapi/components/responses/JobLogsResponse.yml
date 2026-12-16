@@ -1,0 +1,28 @@
+description: The logs of the job
+content:
+  application/json:
+    schema:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          description: The job ID
+        logs:
+          type: string
+          description: >
+            The log messages of the invocation that ran the job, in order, each ending in a
+            newline; empty if the job has not started
+          example: |
+            START RequestId: 8d3c1f2a-5b6e-4f7a-9c0d-1e2f3a4b5c6d Version: $LATEST
+            Found 1022 granules
+            END RequestId: 8d3c1f2a-5b6e-4f7a-9c0d-1e2f3a4b5c6d
+        truncated:
+          type: boolean
+          description: >
+            Whether messages were left out to fit in the response: the last ones, or the
+            first ones when `tail` was true
+      required:
+        - job_id
+        - logs
+        - truncated

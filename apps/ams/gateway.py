@@ -4,6 +4,7 @@ import uuid
 import time
 import base64
 import boto3
+from collections import deque
 from boto3.dynamodb.conditions import Attr
 import traceback
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ import is2gt
 # ###############################
 
 JOBS_TABLE = os.environ.get("JOBS_TABLE")
+LOG_GROUP = os.environ.get("LOG_GROUP")
 
 # ###############################
 # Globals
@@ -27,9 +29,10 @@ JOBS_TABLE = os.environ.get("JOBS_TABLE")
 
 JOB_TTL = 7 * 24 * 60 * 60 # seconds that a job record is kept
 ACTIVE_JOB_STATUSES = ["pending", "running"] # statuses of jobs that have not yet finished
+MAX_LOGS_SIZE = 6 * 1024 * 1024 - 64 * 1024 # bytes of the lambda response (limited to 6 MB) that the logs of a job may take up; the rest is left for the other fields
 
 # all gateway apis run asynchronously; the caller gets back a job id to poll with the status api
-# (status, jobs, and info are handled separately in lambda_main, and return immediately)
+# (status, jobs, info, and logs are handled separately in lambda_main, and return immediately)
 GATEWAY_APIS = {
     "build_manifest": build_manifest_gateway_api,
     "generate_3dep": usgs3dep.generate_gateway_api,
@@ -46,6 +49,7 @@ GATEWAY_APIS = {
 
 _lambda = boto3.client('lambda')
 _jobs = boto3.resource('dynamodb').Table(JOBS_TABLE)
+_logs = boto3.client('logs')
 
 # ###############################
 # Helper Functions
@@ -106,6 +110,46 @@ def get_active_jobs():
         scan_args["ExclusiveStartKey"] = response["LastEvaluatedKey"]
     return sorted(jobs, key=lambda job: job["updated"]) # iso timestamps sort chronologically
 
+def log_size(message):
+    """Return the bytes a log message adds to the lambda response, in which it is json encoded twice: into the body, and the body into the response."""
+    return len(json.dumps(json.dumps(message)[1:-1])) - 2
+
+def get_job_logs(job, tail):
+    """
+    Return the log messages of the invocation that ran a job, capped at MAX_LOGS_SIZE: the first
+    messages, or the last ones when tail is true; and whether any were left out. A log stream holds
+    every invocation its execution environment ran, one at a time, so the job's messages are the ones
+    from the START line of its request to the END line, which is missing while the job is running.
+    """
+    if "log_stream" not in job:
+        return [], False # the job has not started
+    start, end = f'START RequestId: {job["request_id"]}', f'END RequestId: {job["request_id"]}'
+    messages = deque() # (message, size) of each message kept
+    total, truncated, in_job, done = 0, False, False, False
+    args = {"logGroupName": LOG_GROUP, "logStreamName": job["log_stream"], "startFromHead": True}
+    while not done:
+        response = _logs.get_log_events(**args)
+        for event in response["events"]:
+            message = event["message"]
+            in_job = in_job or message.startswith(start)
+            if not in_job:
+                continue
+            size = log_size(message)
+            if not tail and total + size > MAX_LOGS_SIZE:
+                truncated = done = True
+                break
+            messages.append((message, size))
+            total += size
+            while total > MAX_LOGS_SIZE: # only when tail is true; drop the oldest messages
+                total -= messages.popleft()[1]
+                truncated = True
+            if message.startswith(end):
+                done = True
+                break
+        done = done or response["nextForwardToken"] == args.get("nextToken") # the same token is returned at the end of the stream
+        args["nextToken"] = response["nextForwardToken"]
+    return [message for message, _ in messages], truncated
+
 # ###############################
 # Request Handlers
 # ###############################
@@ -139,15 +183,31 @@ def run_job(event, context):
         traceback.print_exc()
         set_job(job_id, action, "error", error=f'{e}', **invocation)
 
+def unknown_job(job_id):
+    """Return the response to a request naming a job that does not exist."""
+    return json_response(404, {
+        'error': 'not_found',
+        'error_description': f'unknown job: {job_id}'
+    })
+
 def job_status(request):
     """Return the record of the job named in the request."""
     job = get_job(request["job_id"])
     if job is None:
-        return json_response(404, {
-            'error': 'not_found',
-            'error_description': f'unknown job: {request["job_id"]}'
-        })
+        return unknown_job(request["job_id"])
     return json_response(200, job)
+
+def job_logs(request):
+    """Return the logs of the job named in the request."""
+    job = get_job(request["job_id"])
+    if job is None:
+        return unknown_job(request["job_id"])
+    messages, truncated = get_job_logs(job, request.get("tail", False))
+    return json_response(200, {
+        "job_id": job["id"],
+        "logs": "".join(messages),
+        "truncated": truncated
+    })
 
 def list_jobs():
     """Return the records of all jobs that have not yet finished."""
@@ -171,29 +231,33 @@ def get_info():
 # ###############################
 
 def lambda_main(event, context):
+
     # asynchronous invocation made by start_job (api gateway events never carry this key)
     if "async_action" in event:
         return run_job(event, context)
+
     # request from api gateway
     try:
+
+        # parse out request
         action = event["pathParameters"]["proxy"]
         body = event.get("body") or "{}"
         if event.get("isBase64Encoded"):
             body = base64.b64decode(body)
         request = json.loads(body)
-        if action in GATEWAY_APIS:
-            return start_job(action, request, context)
-        elif action == "status":
-            return job_status(request)
-        elif action == "jobs":
-            return list_jobs()
-        elif action == "info":
-            return get_info()
-        else:
-            return json_response(404, {
-                'error': 'not_found',
-                'error_description': f'unknown api: {action}'
-            })
+
+        # route request
+        if action in GATEWAY_APIS:  return start_job(action, request, context)
+        elif action == "status":    return job_status(request)
+        elif action == "jobs":      return list_jobs()
+        elif action == "info":      return get_info()
+        elif action == "logs":      return job_logs(request)
+        else:                       return json_response(404, {
+                                        'error': 'not_found',
+                                        'error_description': f'unknown api: {action}'
+                                    })
+
+    # handle unhandled exceptions
     except Exception:
         traceback.print_exc()
         return json_response(500, {

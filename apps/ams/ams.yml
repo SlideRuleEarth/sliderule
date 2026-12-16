@@ -164,6 +164,7 @@ Resources:
       Environment:
         Variables:
           JOBS_TABLE: !Sub '${AWS::StackName}-jobs'
+          LOG_GROUP: !Ref AmsLogGroup # read by the logs api
 
   ############################
   # IAM Roles
@@ -205,6 +206,14 @@ Resources:
               - Effect: Allow
                 Action: lambda:InvokeFunction
                 Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-gateway'
+        - PolicyName: !Sub "${AWS::StackName}-logs-read-access"
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # the gateway logs api reads the log stream of the invocation that ran a job
+              - Effect: Allow
+                Action: logs:GetLogEvents
+                Resource: !GetAtt AmsLogGroup.Arn
         - PolicyName: !Sub "${AWS::StackName}-s3-read-access"
           PolicyDocument:
             Version: '2012-10-17'

@@ -1,0 +1,33 @@
+servers:
+  - url: https://ams.slideruleearth.io
+    description: Production AMS gateway
+post:
+  tags:
+    - Gateway
+  operationId: JobLogs
+  summary: Get the logs of a job
+  description: >
+    Return the CloudWatch log messages of the Lambda invocation that ran a job, from the
+    start of the invocation to its end (or to now, while the job is running). The logs are
+    capped to fit in the 6 MB limit of a Lambda response: the first messages are returned,
+    or the last ones when `tail` is true, and `truncated` says whether any were left out.
+    A job that has not started has no logs. Returns immediately.
+  security:
+    - OAuth2: [ams:access]
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/JobLogsRequest.yml'
+  responses:
+    '200':
+      $ref: '../components/responses/JobLogsResponse.yml'
+    '401':
+      $ref: '../components/responses/UnauthorizedResponse.yml'
+    '404':
+      $ref: '../components/responses/NotFoundResponse.yml'
+    '429':
+      $ref: '../components/responses/TooManyRequestsResponse.yml'
+    '500':
+      $ref: '../components/responses/InternalErrorResponse.yml'

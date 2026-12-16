@@ -1,0 +1,14 @@
+type: object
+properties:
+  job_id:
+    type: string
+    format: uuid
+    description: The job ID returned when the job was started
+  tail:
+    type: boolean
+    default: false
+    description: >
+      When the logs do not fit in the response, return the last messages instead of the
+      first ones
+required:
+  - job_id
