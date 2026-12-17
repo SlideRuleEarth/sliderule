@@ -113,7 +113,7 @@ def query_api(event, db):
         response["features"].append(feature)
     return response
 
-def info_api(event, db):
+def tile_api(event, db):
     table = db.sql("""
         SELECT *
         FROM "3depdb"
@@ -138,5 +138,6 @@ def info_api(event, db):
 def lambda_main(event, context):
     return lambda_handler(event, "3dep", {
         "query": query_api,
-        "info": info_api
+        "tile": tile_api,
+        "info": lambda event, db: {}
     })

@@ -2,16 +2,16 @@ post:
   tags:
     - ATL24
   operationId: ATL24Info
-  summary: Get ATL24 granule details
+  summary: Get the metadata of the ATL24 database
   description: >
-    Retrieve per-beam metadata for a specific ATL24 granule. An unknown granule
-    returns an empty result.
+    Retrieve the metadata of the ATL24 database the function queries, returned in
+    `meta`; the result is empty.
   requestBody:
     required: true
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/ATL24InfoRequest.yml'
+          $ref: '../components/schemas/DatabaseInfoRequest.yml'
   responses:
     '200':
-      $ref: '../components/responses/ATL24InfoResponse.yml'
+      $ref: '../components/responses/DatabaseInfoResponse.yml'

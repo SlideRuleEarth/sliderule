@@ -2,16 +2,16 @@ post:
   tags:
     - USGS 3DEP
   operationId: USGS3DEPInfo
-  summary: Get 3DEP 1m granule by ID
+  summary: Get the metadata of the USGS 3DEP database
   description: >
-    Retrieve full metadata for a specific 3DEP granule by its ID. An unknown ID
-    returns an error.
+    Retrieve the metadata of the USGS 3DEP database the function queries, returned in
+    `meta`; the result is empty.
   requestBody:
     required: true
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/USGS3DEPInfoRequest.yml'
+          $ref: '../components/schemas/DatabaseInfoRequest.yml'
   responses:
     '200':
-      $ref: '../components/responses/USGS3DEPInfoResponse.yml'
+      $ref: '../components/responses/DatabaseInfoResponse.yml'

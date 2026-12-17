@@ -96,7 +96,7 @@ def query_api(event, db):
     unique_granules = pyarrow.compute.unique(granules_column)
     return {"hits": hits, "granules":unique_granules.to_pylist()}
 
-def info_api(event, db):
+def granule_api(event, db):
     table = db.sql("""
         SELECT beam, season, class_bathymetry, bathy_depth_mean, bathy_depth_min, bathy_depth_max, begin_time
         FROM atl24db
@@ -121,5 +121,6 @@ def info_api(event, db):
 def lambda_main(event, context):
     return lambda_handler(event, "atl24r3", {
         "query": query_api,
-        "info": info_api
+        "granule": granule_api,
+        "info": lambda event, db: {}
     })

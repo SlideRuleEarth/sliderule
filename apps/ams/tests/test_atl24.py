@@ -1,5 +1,5 @@
 def test_atl24_granule(query):
-    data = query("atl24", {"action": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
+    data = query("atl24", {"action": "granule", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
     assert data["gt1r"]["season"] == 3
     assert data["gt3r"]["bathy_photons"] == 21
     for beam in ["gt1l", "gt1r", "gt2l", "gt2r", "gt3l", "gt3r"]:

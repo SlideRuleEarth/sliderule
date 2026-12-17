@@ -158,5 +158,6 @@ def legacy_api(event, db):
 def lambda_main(event, context):
     return lambda_handler(event, "is2gt", {
         "query": query_api,
-        "legacy": legacy_api
+        "legacy": legacy_api,
+        "info": lambda event, db: {}
     })

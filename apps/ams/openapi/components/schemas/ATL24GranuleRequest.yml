@@ -2,7 +2,7 @@ type: object
 properties:
   action:
     type: string
-    enum: [info]
+    enum: [granule]
   name:
     type: string
     description: The granule name

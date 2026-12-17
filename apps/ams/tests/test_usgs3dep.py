@@ -1,5 +1,5 @@
 def test_3dep_id(query):
-    data = query("usgs3dep", {"action": "info", "id": "USGS_1M_10_x56y524_WA_KingCounty_2021_B21"})
+    data = query("usgs3dep", {"action": "tile", "id": "USGS_1M_10_x56y524_WA_KingCounty_2021_B21"})
     assert data["id"] == 'USGS_1M_10_x56y524_WA_KingCounty_2021_B21'
     assert data["assets"]["elevation"]["href"] == 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_KingCounty_2021_B21/TIFF/USGS_1M_10_x56y524_WA_KingCounty_2021_B21.tif'
     assert data["assets"]["elevation"]["raster:bands"][0]["data_type"] == 'float32'
@@ -25,6 +25,6 @@ def test_dep_poly(query):
 
 def test_3dep_id_sql_injection(invoke):
     # the id is a query parameter, so a quote in it cannot widen the query to every row
-    response = invoke("usgs3dep", {"action": "info", "id": "XXXXX' OR TRUE OR id == '"})
+    response = invoke("usgs3dep", {"action": "tile", "id": "XXXXX' OR TRUE OR id == '"})
     assert "error" in response
     assert "result" not in response

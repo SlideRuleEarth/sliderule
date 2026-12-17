@@ -1,0 +1,17 @@
+description: The metadata of the database, or an error
+content:
+  application/json:
+    schema:
+      oneOf:
+        - allOf:
+            - $ref: '../schemas/Envelope.yml'
+            - type: object
+              properties:
+                result:
+                  type: object
+                  description: >
+                    Always empty; the metadata of the database is returned in `meta`.
+                  maxProperties: 0
+              required:
+                - result
+        - $ref: '../schemas/Error.yml'

@@ -21,12 +21,13 @@ info:
     ```
     aws lambda invoke --function-name {stack}-atl24 \
         --cli-binary-format raw-in-base64-out \
-        --payload '{"action": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"}' \
+        --payload '{"action": "granule", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"}' \
         response.json
     ```
 
     Every successful response contains `meta`, the metadata of the database that was
-    queried, and `result`. A failed request instead returns `error` and
+    queried, and `result`. Every function has an `info` action, which returns only `meta`
+    (with an empty `result`). A failed request instead returns `error` and
     `error_description` (along with `meta` if the database was opened), and is still a
     successful invocation, so check the payload for `error`.
 
@@ -76,22 +77,34 @@ tags:
 paths:
   /atl03/query:
     $ref: 'paths/atl03_query.yml'
+  /atl03/info:
+    $ref: 'paths/atl03_info.yml'
   /atl13/query:
     $ref: 'paths/atl13_query.yml'
+  /atl13/info:
+    $ref: 'paths/atl13_info.yml'
   /atl24/query:
     $ref: 'paths/atl24_query.yml'
+  /atl24/granule:
+    $ref: 'paths/atl24_granule.yml'
   /atl24/info:
     $ref: 'paths/atl24_info.yml'
   /casals1b/query:
     $ref: 'paths/casals1b_query.yml'
   /casals1b/search_mask:
     $ref: 'paths/casals1b_search_mask.yml'
+  /casals1b/info:
+    $ref: 'paths/casals1b_info.yml'
   /is2gt/query:
     $ref: 'paths/is2gt_query.yml'
   /is2gt/legacy:
     $ref: 'paths/is2gt_legacy.yml'
+  /is2gt/info:
+    $ref: 'paths/is2gt_info.yml'
   /usgs3dep/query:
     $ref: 'paths/usgs3dep_query.yml'
+  /usgs3dep/tile:
+    $ref: 'paths/usgs3dep_tile.yml'
   /usgs3dep/info:
     $ref: 'paths/usgs3dep_info.yml'
   /build_manifest:
@@ -146,6 +159,8 @@ components:
       $ref: 'components/schemas/Metadata.yml'
     Coordinate:
       $ref: 'components/schemas/Coordinate.yml'
+    DatabaseInfoRequest:
+      $ref: 'components/schemas/DatabaseInfoRequest.yml'
     ICESat2QueryParams:
       $ref: 'components/schemas/ICESat2QueryParams.yml'
     ATL03QueryRequest:
@@ -154,8 +169,8 @@ components:
       $ref: 'components/schemas/ATL13QueryRequest.yml'
     ATL24QueryRequest:
       $ref: 'components/schemas/ATL24QueryRequest.yml'
-    ATL24InfoRequest:
-      $ref: 'components/schemas/ATL24InfoRequest.yml'
+    ATL24GranuleRequest:
+      $ref: 'components/schemas/ATL24GranuleRequest.yml'
     CASALS1BQueryRequest:
       $ref: 'components/schemas/CASALS1BQueryRequest.yml'
     CASALS1BSearchMaskRequest:
@@ -166,8 +181,8 @@ components:
       $ref: 'components/schemas/IS2GTLegacyRequest.yml'
     USGS3DEPQueryRequest:
       $ref: 'components/schemas/USGS3DEPQueryRequest.yml'
-    USGS3DEPInfoRequest:
-      $ref: 'components/schemas/USGS3DEPInfoRequest.yml'
+    USGS3DEPTileRequest:
+      $ref: 'components/schemas/USGS3DEPTileRequest.yml'
     GatewayError:
       $ref: 'components/schemas/GatewayError.yml'
     GenerateFromCsvRequest:
@@ -193,14 +208,16 @@ components:
     Generate3DEPResult:
       $ref: 'components/schemas/Generate3DEPResult.yml'
   responses:
+    DatabaseInfoResponse:
+      $ref: 'components/responses/DatabaseInfoResponse.yml'
     ATL03QueryResponse:
       $ref: 'components/responses/ATL03QueryResponse.yml'
     ATL13QueryResponse:
       $ref: 'components/responses/ATL13QueryResponse.yml'
     ATL24QueryResponse:
       $ref: 'components/responses/ATL24QueryResponse.yml'
-    ATL24InfoResponse:
-      $ref: 'components/responses/ATL24InfoResponse.yml'
+    ATL24GranuleResponse:
+      $ref: 'components/responses/ATL24GranuleResponse.yml'
     CASALS1BQueryResponse:
       $ref: 'components/responses/CASALS1BQueryResponse.yml'
     CASALS1BSearchMaskResponse:
@@ -211,8 +228,8 @@ components:
       $ref: 'components/responses/IS2GTLegacyResponse.yml'
     USGS3DEPQueryResponse:
       $ref: 'components/responses/USGS3DEPQueryResponse.yml'
-    USGS3DEPInfoResponse:
-      $ref: 'components/responses/USGS3DEPInfoResponse.yml'
+    USGS3DEPTileResponse:
+      $ref: 'components/responses/USGS3DEPTileResponse.yml'
     JobAcceptedResponse:
       $ref: 'components/responses/JobAcceptedResponse.yml'
     JobStatusResponse:

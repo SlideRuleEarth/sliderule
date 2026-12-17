@@ -45,13 +45,13 @@ def test_every_function(client, function):
     assert "meta" in payload
 
 def test_query(client):
-    response, payload = invoke(client, "ams-slideruleearth-atl24", {"action": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
+    response, payload = invoke(client, "ams-slideruleearth-atl24", {"action": "granule", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
     assert response["StatusCode"] == 200
     assert response["ExecutedVersion"] == "$LATEST"
     assert payload["result"]["gt3r"]["bathy_photons"] == 21
 
 def test_namespace_ignored(client):
-    _, payload = invoke(client, "ams-localhost-atl24", {"action": "info", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
+    _, payload = invoke(client, "ams-localhost-atl24", {"action": "granule", "name": "ATL24_20181014001920_02350103_007_01_003_01.h5"})
     assert "gt3r" in payload["result"]
 
 def test_search_mask(client):

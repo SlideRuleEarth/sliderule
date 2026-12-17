@@ -1,0 +1,17 @@
+post:
+  tags:
+    - USGS 3DEP
+  operationId: USGS3DEPTile
+  summary: Get 3DEP 1m tile by ID
+  description: >
+    Retrieve full metadata for a specific 3DEP granule by its ID. An unknown ID
+    returns an error.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '../components/schemas/USGS3DEPTileRequest.yml'
+  responses:
+    '200':
+      $ref: '../components/responses/USGS3DEPTileResponse.yml'

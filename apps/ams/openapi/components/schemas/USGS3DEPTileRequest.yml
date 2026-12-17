@@ -2,7 +2,7 @@ type: object
 properties:
   action:
     type: string
-    enum: [info]
+    enum: [tile]
   id:
     type: string
     description: The granule ID

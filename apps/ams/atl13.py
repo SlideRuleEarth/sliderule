@@ -248,5 +248,6 @@ def query_api(event, db):
 
 def lambda_main(event, context):
     return lambda_handler(event, "atl13r7", {
-        "query": query_api
+        "query": query_api,
+        "info": lambda event, db: {}
     })

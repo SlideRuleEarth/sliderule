@@ -99,5 +99,6 @@ def search_mask_api(event, _db):
 def lambda_main(event, context):
     return lambda_handler(event, "casals1b", {
         "query": query_api,
-        "search_mask": search_mask_api
+        "search_mask": search_mask_api,
+        "info": lambda event, db: {}
     })
