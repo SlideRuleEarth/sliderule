@@ -507,7 +507,7 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 						ParameterKey=JwtIssuer,ParameterValue=$(JWT_ISSUER) \
 						ParameterKey=ImageUri,ParameterValue=$(CONTAINER_REGISTRY)/ams:$(VERSION)
 	aws cloudformation wait stack-create-complete --stack-name $(AMS_STACKNAME)
-	sliderule-ams manifest --domain $(DOMAIN)
+	@echo "MUST RUN: sliderule-ams manifest --domain $(DOMAIN)"
 
 ams-describe: ## status the creation/deletion of the ams functions
 	aws cloudformation describe-stack-events --stack-name $(AMS_STACKNAME)
