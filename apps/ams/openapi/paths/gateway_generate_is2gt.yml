@@ -7,10 +7,12 @@ post:
   operationId: GenerateIS2GT
   summary: Generate the ICESat-2 ground track database
   description: >
-    Generate a new ICESat-2 ground track database from a reference ground track KML
-    file, whose LineString is the ground track sampled once a second and whose
-    timestamped Point placemarks, once a minute, give the times of its vertices, and
-    upload it to the `ams` folder of the project bucket as `is2gt-YYYY-MM-DD-HH-MM-SS.db`.
+    Generate a new ICESat-2 ground track database from the reference ground track KML
+    files of up to three cycles, and upload it to the `ams` folder of the project bucket
+    as `is2gt-YYYY-MM-DD-HH-MM-SS.db`. The LineString of each KML file is the ground
+    track sampled once a second, and its timestamped Point placemarks, once a minute,
+    give the times of its vertices; the database has one point for each second of
+    every reference ground track of the cycles.
     The is2gt query function does not use the new database until `/build_manifest` is run.
 
     Runs asynchronously: returns a job ID, and the outcome is retrieved with

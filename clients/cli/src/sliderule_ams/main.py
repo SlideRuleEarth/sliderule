@@ -71,7 +71,7 @@ class Tool:
 
     # generate_is2gt
     def generate_is2gt(self):
-        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={"kml_file": self.args.kml_file})
+        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={"cycles": self.args.cycles})
 
     # generate_3dep
     def generate_3dep(self):
@@ -149,7 +149,7 @@ def main():
 
     # is2gt
     is2gt = subparsers.add_parser("is2gt", parents=[common], help="update is2gt product")
-    is2gt.add_argument('--kml_file',        type=str,               required=True) # is2gt/IS2_RGT_0001_cycle32_14-Jun-2026.kml
+    is2gt.add_argument('--cycles',          type=int,               nargs='*', default=[]) # up to 3; none for the latest cycle and the next (or previous) one
     is2gt.set_defaults(func=Tool.generate_is2gt, ro=False)
 
     # 3dep

@@ -1,13 +1,21 @@
 type: object
 description: >
-  The body is not checked when the job is started; a missing field fails the job.
+  The body is not checked when the job is started; an invalid field fails the job.
 properties:
-  kml_file:
-    type: string
+  cycles:
+    type: array
     description: >
-      Name of the KML file of a reference ground track to generate the database from. The
-      file must be in the `ams` folder of the project bucket; only the filename is used, so
-      any path is ignored.
-    example: IS2_RGT_0001_cycle32_14-Jun-2026.kml
-required:
-  - kml_file
+      The ICESat-2 cycles to generate the database from, at most three. Each cycle is read
+      from the zip file of its reference ground track KML files,
+      `IS2_RGTs_cycle{N}_date_time.zip`, in the `ams/is2gt` folder of the project bucket.
+      When empty or omitted, the cycles are the latest cycle in that folder and the next
+      cycle, which is fetched from NASA and added to the folder; when NASA has not yet
+      published the next cycle, the cycle before the latest is used instead. A KML file
+      that cannot be read, or a cycle that cannot be read at all, is left out (see
+      `skipped` in the result).
+    maxItems: 3
+    uniqueItems: true
+    items:
+      type: integer
+      minimum: 1
+    example: [31, 32]

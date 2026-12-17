@@ -4,12 +4,41 @@ description: >
 properties:
   source:
     type: string
-    description: Location of the CSV file (KML file for `generate_is2gt`) the database was generated from
+    description: >
+      Location of the CSV file the database was generated from; for `generate_is2gt`,
+      the comma separated locations of the zip files of the cycles
     example: s3://{bucket}/{folder}/ams/atl24r3.csv.gz
   db:
     type: string
     description: Location of the generated database
     example: s3://{bucket}/{folder}/ams/atl24r3-2026-10-29-13-05-00.db
+  skipped:
+    type: array
+    description: >
+      Only for `generate_is2gt`: what was left out of the database, and why. A KML file that
+      cannot be read is left out, leaving a gap of its reference ground track in its cycle,
+      and is listed with its path within the cycle's zip file. A cycle that cannot be
+      downloaded or unzipped, or has no KML file that can be read, is left out whole, and is
+      listed without a file. When every cycle is left out, the job fails.
+    items:
+      type: object
+      properties:
+        cycle:
+          type: integer
+        file:
+          type: string
+          description: Path of the KML file within the zip file; absent when the whole cycle was left out
+        error:
+          type: string
+      required:
+        - cycle
+        - error
+    example:
+      - cycle: 1
+        file: IS2_RGTs_cycle1_date_time/IS2_RGT_0107_04-Jan-2019_04-Jan-2019.kml
+        error: timestamped point (-7.393352661153038, -0.02740116263030205) is not on the ground track
+      - cycle: 30
+        error: 'unable to download cycle 30 from s3://{bucket}/{folder}/ams/is2gt/IS2_RGTs_cycle30_date_time.zip: An error occurred (404) when calling the HeadObject operation: Not Found'
 required:
   - source
   - db

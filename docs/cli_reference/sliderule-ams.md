@@ -375,10 +375,14 @@ sliderule-ams casals1b
 (ams-cmd-is2gt)=
 ### `is2gt`
 ```{code-block} text
-sliderule-ams is2gt --kml_file <filename> [common options]
+sliderule-ams is2gt [--cycles <cycle> ...] [common options]
 ```
 
-Generates the IS2GT database (`is2gt`).
+Generates the IS2GT database (`is2gt`) of ICESat-2 ground tracks, one point per second, from the reference ground track KML files of up to three cycles. Each cycle is read from its zip file, `IS2_RGTs_cycle<N>_date_time.zip`, in `s3://<bucket>/<folder>/ams/is2gt/`.
+
+Without `--cycles`, the job uses the latest cycle in that folder together with the next cycle, which it fetches from the [ICESat-2 website](https://icesat-2.gsfc.nasa.gov) and uploads to the folder; if the next cycle is not yet published, it uses the cycle before the latest instead.
+
+A KML file that cannot be read is left out, leaving a gap of its reference ground track in its cycle, and the rest of the cycle is used. A cycle that cannot be downloaded or unzipped, or has no KML file that can be read, is left out whole. The job result lists everything that was left out, and why, under `skipped` (the database records how many entries that list has in its metadata). The job fails only when every cycle is left out.
 
 ```{list-table}
 :header-rows: 1
@@ -386,14 +390,15 @@ Generates the IS2GT database (`is2gt`).
 * - Option
   - Default
   - Description
-* - `--kml_file <filename>`
-  - *(required)*
-  - KML file of a reference ground track (for example `IS2_RGT_0001_cycle32_14-Jun-2026.kml`).
+* - `--cycles <cycle> ...`
+  - *(none)*
+  - Up to three cycle numbers (for example `--cycles 31 32`).
 ```
 
 #### Examples
 ```{code-block} bash
-sliderule-ams is2gt --kml_file IS2_RGT_0001_cycle32_14-Jun-2026.kml
+sliderule-ams is2gt
+sliderule-ams is2gt --cycles 31 32
 ```
 
 (ams-cmd-usgs3dep)=
@@ -517,7 +522,7 @@ When a job is complete, the `result` field of its record holds what the job prod
 * - Job
   - Result
 * - `atl03`, `atl24`, `casals1b`, `is2gt`
-  - `source`: the S3 location of the input CSV file (KML file for `is2gt`); `db`: the S3 location of the new database.
+  - `source`: the S3 location of the input CSV file (for `is2gt`, the comma separated S3 locations of the cycle zip files); `db`: the S3 location of the new database; for `is2gt` only, `skipped`: each KML file or cycle that was left out, and why.
 * - `atl13`
   - `source`: the S3 locations of the `shapefile`, `mappings`, and `granules` inputs; `db`: the S3 location of the new database.
 * - `usgs3dep`

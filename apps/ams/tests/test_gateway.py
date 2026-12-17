@@ -83,7 +83,7 @@ RESULTS = {
     },
     "generate_atl24": {"source": "s3://bucket/folder/ams/atl24.csv.gz", "db": "s3://bucket/folder/ams/atl24r3-2026-12-15-00-00-00.db"},
     "generate_casals1b": {"source": "s3://bucket/folder/ams/casals1b.csv", "db": "s3://bucket/folder/ams/casals1b-2026-12-15-00-00-00.db"},
-    "generate_is2gt": {"source": "s3://bucket/folder/ams/is2gt.kml", "db": "s3://bucket/folder/ams/is2gt-2026-12-15-00-00-00.db"},
+    "generate_is2gt": {"source": "s3://bucket/folder/ams/is2gt/IS2_RGTs_cycle31_date_time.zip,s3://bucket/folder/ams/is2gt/IS2_RGTs_cycle32_date_time.zip", "db": "s3://bucket/folder/ams/is2gt-2026-12-15-00-00-00.db", "skipped": [{"cycle": 1, "file": "IS2_RGT_0107.kml", "error": "not on the ground track"}, {"cycle": 30, "error": "unable to download cycle 30"}]},
 }
 
 # requests accepted by each gateway api
@@ -94,7 +94,7 @@ REQUESTS = {
     "generate_atl13": {"shapefile": "mask.shp", "mappings": "mappings.json", "granules": "granules.csv"},
     "generate_atl24": {"csv_file": "atl24.csv.gz"},
     "generate_casals1b": {"csv_file": "casals1b.csv"},
-    "generate_is2gt": {"kml_file": "is2gt.kml"},
+    "generate_is2gt": {"cycles": [31, 32]},
 }
 
 # #######################
