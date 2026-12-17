@@ -2,8 +2,59 @@ import os
 import boto3
 import duckdb
 import dbutils
+import numpy as np
+import pyarrow as pa
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from ams import *
+
+# ###############################
+# KML Parsing
+# ###############################
+
+KML_NS = {"kml": "http://www.opengis.net/kml/2.2"}
+
+def coordinates(text):
+    # kml coordinates are whitespace separated "lon,lat,alt" tuples
+    return [tuple(float(v) for v in c.split(",")[:2]) for c in text.split()]
+
+def read_ground_track(kml):
+    """
+    The kml has one LineString holding the ground track sampled once a second (with no times),
+    and a timestamped Point placemark once a minute that sits on a vertex of that LineString;
+    the timestamped points anchor the vertices to time, each vertex being one second after the last
+    """
+    root = ET.fromstring(kml)
+    linestrings = root.findall(".//kml:LineString/kml:coordinates", KML_NS)
+    if len(linestrings) != 1:
+        raise RuntimeError(f'expected one LineString in kml, found {len(linestrings)}')
+    track = coordinates(linestrings[0].text)
+    vertex = {xy: i for i, xy in enumerate(track)}
+    # timestamped points have descriptions of "RGT <n>\nDD-Mon-YYYY HH:MM:SS\nDOY <n>\nCycle <n>"
+    anchors = []
+    for placemark in root.iterfind(".//kml:Placemark", KML_NS):
+        point = placemark.find("kml:Point/kml:coordinates", KML_NS)
+        if point is None:
+            continue
+        xy = coordinates(point.text)[0]
+        if xy not in vertex:
+            raise RuntimeError(f'timestamped point {xy} is not on the ground track')
+        description = placemark.find("kml:description", KML_NS).text.splitlines()
+        time = np.datetime64(datetime.strptime(description[1].strip(), "%d-%b-%Y %H:%M:%S"), "s")
+        anchors.append((vertex[xy], time))
+    if len(anchors) == 0:
+        raise RuntimeError('no timestamped points in kml')
+    # time of the first vertex, which every anchor must agree on for the track to be once a second
+    start = anchors[0][1] - np.timedelta64(anchors[0][0], "s")
+    for i, time in anchors:
+        if start + np.timedelta64(i, "s") != time:
+            raise RuntimeError(f'vertex {i} of the ground track is at {time}, not once a second from {start}')
+    lon, lat = zip(*track)
+    return pa.table({
+        "time": start + np.arange(len(track)).astype("timedelta64[s]"),
+        "lon": np.array(lon),
+        "lat": np.array(lat),
+    })
 
 # ###############################
 # Gateway API Functions
@@ -12,11 +63,14 @@ from ams import *
 def generate_gateway_api(event):
     generated = datetime.now(timezone.utc)
     s3_key = f'{PROJECT_FOLDER}/ams/is2gt-{generated.strftime("%Y-%m-%d-%H-%M-%S")}.db'
-    # reading input (only a filename is taken from the request, so the csv can only come from the ams folder)
-    csv_file = f's3://{PROJECT_BUCKET}/{PROJECT_FOLDER}/ams/{os.path.basename(event["csv_file"])}'
+    # reading input (only a filename is taken from the request, so the kml can only come from the ams folder)
+    kml_key = f'{PROJECT_FOLDER}/ams/{os.path.basename(event["kml_file"])}'
+    kml_file = f's3://{PROJECT_BUCKET}/{kml_key}'
     db_file = "/tmp/is2gt.db"
+    print(f'Reading ground track from {kml_file}')
+    ground_track = read_ground_track(boto3.client('s3').get_object(Bucket=PROJECT_BUCKET, Key=kml_key)['Body'].read())
     # creating database
-    print(f'Creating duckdb database {db_file} from {csv_file}')
+    print(f'Creating duckdb database {db_file} from {kml_file}')
     if os.path.exists(db_file):
         os.remove(db_file)
     db = duckdb.connect(db_file)
@@ -24,15 +78,16 @@ def generate_gateway_api(event):
         LOAD spatial;
         SET TimeZone = 'UTC';
     """)
-    # csv has no header and rows of "lon,lat,DD-MM-YYYY HH:MM:SS,lon,lat" (the first row carries two extra fields, hence null_padding)
+    db.register("ground_track", ground_track)
     db.execute("""
         CREATE TABLE is2gtdb AS
         SELECT
-            ST_Point(CAST(lon AS DOUBLE), CAST(lat AS DOUBLE)) AS geometry,
-            strptime(time, '%d-%m-%Y %H:%M:%S') AS time
-        FROM read_csv(?, header = false, all_varchar = true, null_padding = true, names = ['lon0', 'lat0', 'time', 'lon', 'lat'])
+            ST_Point(lon, lat) AS geometry,
+            CAST(time AS TIMESTAMP) AS time
+        FROM ground_track
         ORDER BY time;
-    """, [csv_file])
+    """)
+    db.unregister("ground_track")
     db.execute("""
         CREATE INDEX idx_time ON is2gtdb(time);
         CREATE INDEX idx_geom ON is2gtdb USING RTREE(geometry);
@@ -43,7 +98,7 @@ def generate_gateway_api(event):
         CREATE TABLE metadata (key VARCHAR PRIMARY KEY, value VARCHAR);
         INSERT INTO metadata VALUES (?, ?), (?, ?), (?, ?)
         """, [
-        "source", csv_file,
+        "source", kml_file,
         "generated", generated.isoformat(),
         "environment_version", ENVIRONMENT_VERSION,
     ])
@@ -53,7 +108,7 @@ def generate_gateway_api(event):
     boto3.client('s3').upload_file(db_file, PROJECT_BUCKET, s3_key)
     # clean up local files (/tmp persists across invocations of a warm lambda)
     os.remove(db_file)
-    return {"source": csv_file, "db": f's3://{PROJECT_BUCKET}/{s3_key}'}
+    return {"source": kml_file, "db": f's3://{PROJECT_BUCKET}/{s3_key}'}
 
 # ###############################
 # API Functions

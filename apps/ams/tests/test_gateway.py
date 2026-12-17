@@ -83,7 +83,7 @@ RESULTS = {
     },
     "generate_atl24": {"source": "s3://bucket/folder/ams/atl24.csv.gz", "db": "s3://bucket/folder/ams/atl24r3-2026-12-15-00-00-00.db"},
     "generate_casals1b": {"source": "s3://bucket/folder/ams/casals1b.csv", "db": "s3://bucket/folder/ams/casals1b-2026-12-15-00-00-00.db"},
-    "generate_is2gt": {"source": "s3://bucket/folder/ams/is2gt.csv", "db": "s3://bucket/folder/ams/is2gt-2026-12-15-00-00-00.db"},
+    "generate_is2gt": {"source": "s3://bucket/folder/ams/is2gt.kml", "db": "s3://bucket/folder/ams/is2gt-2026-12-15-00-00-00.db"},
 }
 
 # requests accepted by each gateway api
@@ -94,7 +94,7 @@ REQUESTS = {
     "generate_atl13": {"shapefile": "mask.shp", "mappings": "mappings.json", "granules": "granules.csv"},
     "generate_atl24": {"csv_file": "atl24.csv.gz"},
     "generate_casals1b": {"csv_file": "casals1b.csv"},
-    "generate_is2gt": {"csv_file": "is2gt.csv"},
+    "generate_is2gt": {"kml_file": "is2gt.kml"},
 }
 
 # #######################

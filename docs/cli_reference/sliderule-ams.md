@@ -375,7 +375,7 @@ sliderule-ams casals1b
 (ams-cmd-is2gt)=
 ### `is2gt`
 ```{code-block} text
-sliderule-ams is2gt --csv_file <filename> [common options]
+sliderule-ams is2gt --kml_file <filename> [common options]
 ```
 
 Generates the IS2GT database (`is2gt`).
@@ -386,14 +386,14 @@ Generates the IS2GT database (`is2gt`).
 * - Option
   - Default
   - Description
-* - `--csv_file <filename>`
+* - `--kml_file <filename>`
   - *(required)*
-  - CSV file of the IS2GT collection (for example `is2gt_initial_input.csv`).
+  - KML file of a reference ground track (for example `IS2_RGT_0001_cycle32_14-Jun-2026.kml`).
 ```
 
 #### Examples
 ```{code-block} bash
-sliderule-ams is2gt --csv_file is2gt_initial_input.csv
+sliderule-ams is2gt --kml_file IS2_RGT_0001_cycle32_14-Jun-2026.kml
 ```
 
 (ams-cmd-usgs3dep)=
@@ -517,7 +517,7 @@ When a job is complete, the `result` field of its record holds what the job prod
 * - Job
   - Result
 * - `atl03`, `atl24`, `casals1b`, `is2gt`
-  - `source`: the S3 location of the input CSV file; `db`: the S3 location of the new database.
+  - `source`: the S3 location of the input CSV file (KML file for `is2gt`); `db`: the S3 location of the new database.
 * - `atl13`
   - `source`: the S3 locations of the `shapefile`, `mappings`, and `granules` inputs; `db`: the S3 location of the new database.
 * - `usgs3dep`

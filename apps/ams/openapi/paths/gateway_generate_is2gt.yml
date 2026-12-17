@@ -7,11 +7,11 @@ post:
   operationId: GenerateIS2GT
   summary: Generate the ICESat-2 ground track database
   description: >
-    Generate a new ICESat-2 ground track database from a CSV file with no header,
-    whose rows are `lon,lat,DD-MM-YYYY HH:MM:SS,lon,lat`; each point is taken from
-    the time and the last longitude and latitude of its row, and upload it to the
-    `ams` folder of the project bucket as `is2gt-YYYY-MM-DD-HH-MM-SS.db`. The is2gt
-    query function does not use the new database until `/build_manifest` is run.
+    Generate a new ICESat-2 ground track database from a reference ground track KML
+    file, whose LineString is the ground track sampled once a second and whose
+    timestamped Point placemarks, once a minute, give the times of its vertices, and
+    upload it to the `ams` folder of the project bucket as `is2gt-YYYY-MM-DD-HH-MM-SS.db`.
+    The is2gt query function does not use the new database until `/build_manifest` is run.
 
     Runs asynchronously: returns a job ID, and the outcome is retrieved with
     `/status`; when the job completes, its `result` is a `GenerateResult`.
@@ -22,7 +22,7 @@ post:
     content:
       application/json:
         schema:
-          $ref: '../components/schemas/GenerateFromCsvRequest.yml'
+          $ref: '../components/schemas/GenerateIS2GTRequest.yml'
   responses:
     '202':
       $ref: '../components/responses/JobAcceptedResponse.yml'

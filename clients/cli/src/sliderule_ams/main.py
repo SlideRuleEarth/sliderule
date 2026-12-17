@@ -71,7 +71,7 @@ class Tool:
 
     # generate_is2gt
     def generate_is2gt(self):
-        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={"csv_file": self.args.csv_file})
+        return self.session.gateway_request("generate_is2gt", subdomain="ams", data={"kml_file": self.args.kml_file})
 
     # generate_3dep
     def generate_3dep(self):
@@ -127,29 +127,29 @@ def main():
 
     # atl03
     atl03 = subparsers.add_parser("atl03", parents=[common], help="update atl03 product")
-    atl03.add_argument('--csv_file',        type=str,               required=True) # conus_perbeam_corrections_draft2.csv
+    atl03.add_argument('--csv_file',        type=str,               required=True) # atl03/conus_perbeam_corrections_draft2.csv
     atl03.set_defaults(func=Tool.generate_atl03, ro=False)
 
     # atl13
     atl13 = subparsers.add_parser("atl13", parents=[common], help="update atl13 product")
-    atl13.add_argument('--shapefile',       type=str,               default="ATL13_Inland_Water_Body_Mask_v3_20191220.shp")
-    atl13.add_argument('--mappings',        type=str,               default="atl13_mappings.json")
-    atl13.add_argument('--granules',        type=str,               default="atl13_granules.csv")
+    atl13.add_argument('--shapefile',       type=str,               default="atl13/ATL13_Inland_Water_Body_Mask_v3_20191220.shp")
+    atl13.add_argument('--mappings',        type=str,               default="atl13/atl13_mappings.json")
+    atl13.add_argument('--granules',        type=str,               default="atl13/atl13_granules.csv")
     atl13.set_defaults(func=Tool.generate_atl13, ro=False)
 
     # atl24
     atl24 = subparsers.add_parser("atl24", parents=[common], help="update atl24 product")
-    atl24.add_argument('--csv_file',        type=str,               default="atl24_v3_granule_collection.csv")
+    atl24.add_argument('--csv_file',        type=str,               default="atl24/atl24_v3_granule_collection.csv")
     atl24.set_defaults(func=Tool.generate_atl24, ro=False)
 
     # casals1b
     casals1b = subparsers.add_parser("casals1b", parents=[common], help="update casals1b product")
-    casals1b.add_argument('--csv_file',     type=str,               default="casals1b_collection.csv")
+    casals1b.add_argument('--csv_file',     type=str,               default="casals1b/casals1b_collection.csv")
     casals1b.set_defaults(func=Tool.generate_casals1b, ro=False)
 
     # is2gt
     is2gt = subparsers.add_parser("is2gt", parents=[common], help="update is2gt product")
-    is2gt.add_argument('--csv_file',        type=str,               required=True) # is2gt_initial_input.csv
+    is2gt.add_argument('--kml_file',        type=str,               required=True) # is2gt/IS2_RGT_0001_cycle32_14-Jun-2026.kml
     is2gt.set_defaults(func=Tool.generate_is2gt, ro=False)
 
     # 3dep

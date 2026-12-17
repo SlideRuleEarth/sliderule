@@ -4,7 +4,7 @@ description: >
 properties:
   source:
     type: string
-    description: Location of the CSV file the database was generated from
+    description: Location of the CSV file (KML file for `generate_is2gt`) the database was generated from
     example: s3://{bucket}/{folder}/ams/atl24r3.csv.gz
   db:
     type: string

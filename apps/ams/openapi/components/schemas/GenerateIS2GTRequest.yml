@@ -1,0 +1,13 @@
+type: object
+description: >
+  The body is not checked when the job is started; a missing field fails the job.
+properties:
+  kml_file:
+    type: string
+    description: >
+      Name of the KML file of a reference ground track to generate the database from. The
+      file must be in the `ams` folder of the project bucket; only the filename is used, so
+      any path is ignored.
+    example: IS2_RGT_0001_cycle32_14-Jun-2026.kml
+required:
+  - kml_file
