@@ -12,10 +12,6 @@ readme = "README.md"
 requires-python = ">=3.9"
 dependencies = ["requests", "numpy", "geopandas", "shapely", "pyarrow>=20"] # 20 is the first that can read the parquet GEOMETRY type of atl06t tiles
 
-[project.optional-dependencies]
-tile = ["duckdb"]
-sign = ["cryptography"]
-
 [tool.setuptools]
 packages = ["sliderule"]
 
@@ -35,7 +31,7 @@ default = { solve-group = "default" }
 sign = { features = ["sign"], solve-group = "default" }
 tile = { features = ["tile"], solve-group = "default" }
 test = { features = ["test"], solve-group = "default" }
-dev = { features = ["sign", "test", "dev"], solve-group = "tile" }
+dev = { features = ["sign", "tile", "test", "dev"], solve-group = "tile" }
 jlab = { features = ["jlab"], solve-group = "dev" }
 publish = { features = ["publish"], no-default-feature = true }
 
@@ -54,7 +50,9 @@ shapely = "*"
 pyarrow = ">=20"
 
 [tool.pixi.feature.tile.dependencies]
+earthaccess = "*"
 python-duckdb = "*"
+h5py = "*"
 
 [tool.pixi.feature.sign.dependencies]
 cryptography = "*"

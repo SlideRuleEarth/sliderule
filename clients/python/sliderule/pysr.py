@@ -48,7 +48,7 @@ class Runner:
     def __init__ (self):
         self.args = sys.argv[1:3] # argument, result file
         self.result_file = self.args[-1]
-        # job_runner.py passes a secrets file after the result file; local runs do not
+        # job_runner.py passes a secrets file after the result file
         self.secrets = {}
         if len(sys.argv) > 3:
             with open(sys.argv[3], "r") as file:

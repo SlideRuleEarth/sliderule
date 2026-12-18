@@ -28,6 +28,7 @@ parser.add_argument('--output_prefix',  type=str,               default="atl06tv
 parser.add_argument('--aoi',            type=str,               default="full_greenland")
 parser.add_argument('--stat_level',     type=int,               default=6)
 parser.add_argument('--workers',        type=int,               default=8) # number of threads for partitioning, tiling, and reading
+parser.add_argument('--test',           action='store_true',    default=False) # run worker on a single argument
 parser.add_argument('--list_granules',  action='store_true',    default=False) # list granules to process (uses aoi and writes atl06_granules)
 parser.add_argument('--list_tiles',     action='store_true',    default=False) # list tiles to process (uses boto3 ls and writes atl06_tiles)
 parser.add_argument('--list_stats',     action='store_true',    default=False) # list cells to process (uses atl06_tiles and writes atl06_stats)
@@ -161,7 +162,7 @@ def worker(argument, script):
     result_file = f"/tmp/{argument.split('/')[-1]}.json"
     if os.path.exists(result_file):
         os.remove(result_file)
-    proc = subprocess.run([sys.executable, script, argument, result_file], capture_output=False, text=True)
+    proc = subprocess.run([sys.executable, script, argument, result_file, args.secrets_file], capture_output=False, text=True)
     try:
         with open(result_file, "r") as file:
             result = json.load(file)
@@ -171,8 +172,12 @@ def worker(argument, script):
     return result
 
 # run worker
-def run_workers(input, script, workers):
+def run_workers(input, script, workers, test):
     arguments = [argument.strip() for argument in open(input, "r") if argument.strip()]
+    get_credentials(args.secrets_file) # needed to access data
+    if test:
+        print(f"Testing first argument of {len(arguments)} arguments")
+        arguments = arguments[:1]
     results = {}
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {executor.submit(worker, argument, script): argument for argument in arguments}
@@ -217,9 +222,9 @@ def generate_manifest(manifest_file):
 if args.list_granules:  list_atl06_granules(aoi[args.aoi], args.atl06_granules)
 elif args.list_tiles:   list_atl06_tiles(args.output_bucket, args.output_prefix, args.atl06_tiles)
 elif args.list_stats:   list_atl06_stats(args.atl06_tiles, args.atl06_stats)
-elif args.partition:    run_workers(args.atl06_granules, PARTITION_RUNNER, args.workers)
-elif args.tile:         run_workers(args.atl06_tiles, TILE_RUNNER, args.workers)
-elif args.stat:         run_workers(args.atl06_stats.replace("$LEVEL",f"7"), STAT_RUNNER, args.workers)
-elif args.stack:        run_workers(args.atl06_stats.replace("$LEVEL",f"{args.stat_level}"), STACK_RUNNER, args.workers)
+elif args.partition:    run_workers(args.atl06_granules, PARTITION_RUNNER, args.workers, args.test)
+elif args.tile:         run_workers(args.atl06_tiles, TILE_RUNNER, args.workers, args.test)
+elif args.stat:         run_workers(args.atl06_stats.replace("$LEVEL",f"7"), STAT_RUNNER, args.workers, args.test)
+elif args.stack:        run_workers(args.atl06_stats.replace("$LEVEL",f"{args.stat_level}"), STACK_RUNNER, args.workers, args.test)
 elif args.credentials:  get_credentials(args.secrets_file)
 elif args.manifest:     generate_manifest(args.atl06_manifest)
