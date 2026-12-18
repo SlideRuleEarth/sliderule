@@ -33,6 +33,12 @@ Each tile is formatted as a **GeoParquet 2.0** file with the following character
 
 ## Data
 
+Each row is one ATL06 land ice segment.  Segments whose `h_mean` (`fit_statistics/h_mean`) is the ATL06 fill value are excluded from the product.
+
+Missing values are stored as nulls.  ATL06 marks a missing value with a fill value, the largest value of the variable's type (e.g. 3.4028235e+38 for float32, 127 for int8); these fill values are written to the tiles as nulls, so aggregates such as min, max, and mean skip missing values without any knowledge of the fill values.  The `cell_id`, `time_ns`, and `geometry` columns never contain nulls.
+
+When reading tiles into pandas, the SlideRule client (`sliderule.s2tile`) returns integer columns as pandas nullable integer types (`Int8`, `Int32`, `Int64`), so a column has the same type whether or not the rows read contain a null.  Other readers that convert to pandas may return an integer column that contains a null as floating point.
+
 | Column | Units | Source | Description | High Priority | Footer Statistics |
 |:------:|:-----:|:------:|:-----------:|:-------------:|:-----------------:|
 | cell id | uint64 | derived | S2 geometry cell id | Yes | Yes |
@@ -142,9 +148,9 @@ The data in the statistics tiles are as follows:
 | row_count | number of ATL06 segments in this cell |
 | row_group_start | row group number of first row group in source tile containing an ATL06 segment in this cell |
 | row_group_end | row group number of last row group in source tile containing an ATL06 segment in this cell |
-| {column}_min | minimum value for the column in this cell |
-| {column}_max | maximum value for the column in this cell |
-| {column}_mean | mean value for the column in this cell |
+| {column}_min | minimum of the column's non-null values in this cell (null if there are none) |
+| {column}_max | maximum of the column's non-null values in this cell (null if there are none) |
+| {column}_mean | mean of the column's non-null values in this cell (null if there are none) |
 
 ## Background
 
