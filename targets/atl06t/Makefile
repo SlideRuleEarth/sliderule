@@ -28,3 +28,6 @@ stack:
 
 manifest:
 	python scripts/build.py --manifest
+
+ducklake:
+	python scripts/build_ducklake.py --upload

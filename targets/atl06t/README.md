@@ -152,6 +152,46 @@ The data in the statistics tiles are as follows:
 | {column}_max | maximum of the column's non-null values in this cell (null if there are none) |
 | {column}_mean | mean of the column's non-null values in this cell (null if there are none) |
 
+## DuckLake
+
+A frozen [DuckLake](https://ducklake.select) catalog of the tiles is published next to them, built by `scripts/build_ducklake.py` (`make ducklake`):
+
+`s3://sliderule-public/atl06tv5/atl06t.ducklake`
+
+It is a single read-only DuckDB file holding the location and the file level statistics of every tile (the `cell_id` and `time_ns` ranges, and a bounding box of the geometry), the stat tiles as one table per stat level, and macros for querying them.  Reading it, and the tiles it points to, requires AWS credentials that can read the bucket.
+
+```sql
+INSTALL geography FROM community; LOAD geography; LOAD spatial;
+CREATE SECRET (TYPE s3, PROVIDER credential_chain, REGION 'us-west-2');
+ATTACH 'ducklake:s3://sliderule-public/atl06tv5/atl06t.ducklake' AS atl06t (READ_ONLY);
+USE atl06t; -- the macros resolve the tables in the current database
+
+-- which tiles to read for an area and time span
+SELECT path FROM atl06t_tiles(atl06t_covering('POLYGON((-50 69, -49 69, -49 70, -50 70, -50 69))'), TIMESTAMP '2020-01-01', TIMESTAMP '2021-01-01');
+
+-- the data for an area and time span
+SET VARIABLE aoi = 'POLYGON((-50 69, -49 69, -49 70, -50 70, -50 69))';
+SET VARIABLE q = atl06t_sql(atl06t_covering(getvariable('aoi')), TIMESTAMP '2020-01-01', TIMESTAMP '2021-01-01');
+SELECT * FROM query(getvariable('q')) WHERE ST_Intersects(geometry, ST_GeomFromText(getvariable('aoi')));
+
+-- the data for a query on another variable, using a stat table to find the cells to read
+SET VARIABLE cells = (SELECT list(cell_id) FROM atl06s_l14 WHERE h_li_max > 3000);
+SET VARIABLE q = atl06t_sql(atl06t_cells(getvariable('cells')));
+SELECT * FROM query(getvariable('q')) WHERE h_li > 3000;
+```
+
+| Table / Macro | Description |
+|:-------------:|:-----------:|
+| atl06t | every row of every tile, including the current year tiles |
+| atl06s_l{level} | the stat tiles of a stat level (7 to 14), one row per cell of that level |
+| atl06t_covering(wkt) | `cell_id` ranges covering an area given as WKT in lon/lat |
+| atl06t_cells(cell_ids) | `cell_id` ranges of a list of S2 cell ids at any level, e.g. the `cell_id` column of a stat table |
+| atl06t_files() | every tile with its `cell_id` and `time_ns` ranges and geometry bounding box |
+| atl06t_tiles(ranges, t0, t1) | the tiles holding rows in the ranges and time span, read from the catalog alone |
+| atl06t_sql(ranges, t0, t1, max_ranges) | a query, run with `query()`, that reads the rows in the ranges and time span in at most `max_ranges` (default 64) scans |
+
+DuckDB skips tiles and row groups using only the `cell_id` and `time_ns` statistics, and only when a scan filters a single range: an `OR` of ranges, or a spatial predicate on the geometry alone, reads every tile.  This is why spatial queries go through `atl06t_sql`, which turns `cell_id` ranges into a `UNION ALL` of single-range scans.  Every tile spans the whole mission, so a time span on its own only rules out the current year tiles.
+
 ## Background
 
 * S2 operations are supported by community and commercial libraries with native support for C++, Python, JAVA, and DuckDB.
