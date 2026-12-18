@@ -50,6 +50,11 @@ TIME_UNIT_NS = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}
 PARQUET_FORMAT = ds.ParquetFileFormat(default_fragment_scan_options=ds.ParquetFragmentScanOptions(
     pre_buffer=True, cache_options=pa.CacheOptions(hole_size_limit=1 << 20, range_size_limit=64 << 20, lazy=False)))
 
+# tiles store missing values (atl06 fill values) as nulls; reading integer columns as nullable types keeps a
+# column's type the same whether or not the rows read contain a null, instead of becoming float64 when one does
+NULLABLE_INTEGERS = {getattr(pa, name)(): gpd.pd.api.types.pandas_dtype(name.capitalize() if name.startswith("int") else "UInt" + name[4:])
+                     for name in ["int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"]}
+
 ###############################################################################
 # FUNCTIONS
 ###############################################################################
@@ -215,7 +220,9 @@ class Reader:
         crs = column_meta.get("crs", "OGC:CRS84")
         if isinstance(crs, dict):
             crs = json.dumps(crs)
-        df = table.drop_columns([name]).to_pandas()
+        df = table.drop_columns([name]).to_pandas(types_mapper=NULLABLE_INTEGERS.get)
+        if df.index.name == "cell_id":
+            df.index = df.index.astype(np.uint64) # never null, so kept as the plain uint64 the s2 cell ids are
         geometry = gpd.GeoSeries.from_wkb(table.column(name).to_numpy(zero_copy_only=False), index=df.index, crs=crs)
         df.insert(min(table.column_names.index(name), len(df.columns)), name, geometry)
         return gpd.GeoDataFrame(df, geometry=name, crs=crs)

@@ -125,6 +125,9 @@ def build_gdf(granule):
                 if segments is None: # beams without data are left out of the granule
                     continue
                 df = gpd.pd.DataFrame({column.split("/")[-1]: segments[column][:] for column in SOURCE_COLUMNS})
+                # segments without a valid mean height are discarded; fill values in the remaining columns are
+                # kept here and written as nulls by tile_runner
+                df = df[df["h_mean"] != segments["fit_statistics/h_mean"].attrs["_FillValue"]]
                 df["beam"] = beam
                 df["spot"] = BEAM_TO_SPOT[sc_orient][beam]
                 df["rgt"] = rgt

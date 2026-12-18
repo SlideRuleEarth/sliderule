@@ -28,9 +28,10 @@ def mask_fill_values(df):
         if gpd.pd.api.types.is_float_dtype(values.dtype):
             columns[column] = values.mask(values >= np.finfo(np.float32).max)
         elif gpd.pd.api.types.is_integer_dtype(values.dtype):
-            name = values.dtype.name
+            numpy_dtype = getattr(values.dtype, "numpy_dtype", values.dtype) # a nullable dtype wraps the numpy one
+            name = numpy_dtype.name
             nullable = values.astype("U" + name[1:].capitalize() if name.startswith("uint") else name.capitalize())
-            columns[column] = nullable.mask(nullable == np.iinfo(values.dtype).max)
+            columns[column] = nullable.mask(nullable == np.iinfo(numpy_dtype).max)
         else:
             columns[column] = values
     # build the frame all at once rather than replacing columns one at a time, which fragments it
@@ -69,7 +70,8 @@ def build_stats(source_tile_filename, stat_level):
     for row_group in range(tile.num_row_groups):
         print(f"Processing row group {row_group + 1} of {tile.num_row_groups}")
         table = tile.read_row_group(row_group, columns=["cell_id", geometry_column, *columns])
-        df = mask_fill_values(table.drop_columns(["cell_id", geometry_column]).to_pandas())
+        # integer columns are read as nullable so one that holds nulls (tile_runner writes fill values as nulls) keeps its type
+        df = mask_fill_values(table.drop_columns(["cell_id", geometry_column]).to_pandas(types_mapper=s2tile.NULLABLE_INTEGERS.get))
         geometry = gpd.GeoSeries.from_wkb(table.column(geometry_column).to_numpy(zero_copy_only=False), crs=crs)
         geometry = geometry.to_crs("EPSG:4326") # same reprojection tile_runner uses to assign cell ids
         df["lon"], df["lat"] = geometry.x.to_numpy(), geometry.y.to_numpy()

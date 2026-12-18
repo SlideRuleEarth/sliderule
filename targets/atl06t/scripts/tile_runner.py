@@ -43,6 +43,7 @@ FIRST_COLUMNS = [ # written first in each row group so reads of them are contigu
     "dh_fit_dx",
     "dh_fit_dy"
 ]
+NO_FILL_COLUMNS = ["cell_id", "geometry", "time_ns"] # derived columns that never hold an ATL06 fill value
 
 # pyarrow only writes the GEOMETRY logical type for a geoarrow.wkb extension array; unless that type is already
 # registered, geopandas defines a new (unequal) class for it on every call, so each row group would mismatch the
@@ -251,6 +252,22 @@ def build_streaming(filenames):
     # a row group whose strings are all null comes back as the null type, so cast it to the tile's types
     return tile_schema, sorted_cell_ids, lambda start, end: to_arrow(order[start:end]).cast(tile_schema)
 
+# ATL06 fills missing values with the largest value of the variable's type (3.4028235e+38 for float32,
+# 1.7976931348623157e+308 for float64, 127 for int8, ...); replace them with nulls, which keeps each column's type
+def null_fill_values(table):
+    for i, field in enumerate(table.schema):
+        if field.name in NO_FILL_COLUMNS:
+            continue
+        values = table.column(i)
+        if pa.types.is_floating(field.type):
+            fill = pc.greater_equal(values, pa.scalar(np.finfo(np.float32).max, field.type))
+        elif pa.types.is_integer(field.type):
+            fill = pc.equal(values, pa.scalar(np.iinfo(field.type.to_pandas_dtype()).max, field.type))
+        else:
+            continue
+        table = table.set_column(i, field, pc.if_else(fill, pa.scalar(None, field.type), values))
+    return table
+
 # write optimized parquet
 def write_optimized_parquet(schema, cell_ids, get_slice, output_file, target_bytes=ROW_GROUP_TARGET_SIZE_MB*1048576):
     """
@@ -278,7 +295,7 @@ def write_optimized_parquet(schema, cell_ids, get_slice, output_file, target_byt
                 end = min(start + rows, num_rows)
                 end = int(cell_ids.searchsorted(cell_ids[end - 1], side="right"))
                 before = sink.tell()
-                writer.write_table(get_slice(start, end).select(order), row_group_size=end - start)
+                writer.write_table(null_fill_values(get_slice(start, end).select(order)), row_group_size=end - start)
                 rows = max(1, int((end - start) * target_bytes / max(1, sink.tell() - before)))
                 start = end
 
