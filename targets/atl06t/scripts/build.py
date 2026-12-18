@@ -24,7 +24,7 @@ parser.add_argument('--atl06_tiles',    type=str,               default="/data/A
 parser.add_argument('--atl06_stats',    type=str,               default="/data/ATL06/atl06_stats_l$LEVEL.txt") # format template
 parser.add_argument('--atl06_manifest', type=str,               default="/data/ATL06/manifest.json") # format template
 parser.add_argument('--output_bucket',  type=str,               default="sliderule-public")
-parser.add_argument('--output_prefix',  type=str,               default="atl06tv4")
+parser.add_argument('--output_prefix',  type=str,               default="atl06tv5")
 parser.add_argument('--aoi',            type=str,               default="full_greenland")
 parser.add_argument('--stat_level',     type=int,               default=6)
 parser.add_argument('--workers',        type=int,               default=8) # number of threads for partitioning, tiling, and reading

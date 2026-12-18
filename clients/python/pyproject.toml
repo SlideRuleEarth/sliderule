@@ -10,7 +10,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["requests", "numpy", "geopandas", "shapely", "pyarrow"]
+dependencies = ["requests", "numpy", "geopandas", "shapely", "pyarrow>=20"] # 20 is the first that can read the parquet GEOMETRY type of atl06t tiles
 
 [project.optional-dependencies]
 tile = ["duckdb"]
@@ -51,7 +51,7 @@ requests = "*"
 geopandas = "*"
 numpy = "*"
 shapely = "*"
-pyarrow = "*"
+pyarrow = ">=20"
 
 [tool.pixi.feature.tile.dependencies]
 python-duckdb = "*"

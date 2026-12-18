@@ -12,21 +12,22 @@ See the [S2 Geometry](https://s2geometry.io/devguide/s2cell_hierarchy) website f
 
 ## Naming
 
-`s3://sliderule-products/atl06t/v4/tiles/ATL06T_S{CELL_ID:016X}.parquet`
+`s3://sliderule-products/atl06t/v5/tiles/ATL06T_S{CELL_ID:016X}.parquet`
 
 where ***CELL_ID*** is the S2 Geometry level 7 cell ID written in ASCII hexadecimal uppercase notation.  These files contain the full mission timespan of data up to the current year of operation. Data collected by the mission for the current year is stored in a separate set of files named:
 
-`s3://sliderule-products/atl06t/v4/tiles/ATL06T_CY_S{CELL_ID:016X}.parquet`
+`s3://sliderule-products/atl06t/v5/tiles/ATL06T_CY_S{CELL_ID:016X}.parquet`
 
 where ***CY*** stands for "Current Year".  These files are updated every 2 to 3 months as new data is released by the project.
 
 ## Format
 
-Each tile is formatted as a **GeoParquet** file with the following characteristics:
+Each tile is formatted as a **GeoParquet 2.0** file with the following characteristics:
+* The geometry column is stored as the Parquet `GEOMETRY` logical type (WKB encoded); reading it requires pyarrow 20 or newer.
 * The level 18 cell ID column is used as the index.
 * Each row group is targeted to be about 8MB in size.
 * Row groups do not split cells (two rows with the same cell ID are guaranteed to be in the same row group).
-* Only the `cell_id` and `time_ns` columns have footer statistics.
+* Only the `cell_id` and `time_ns` columns have footer statistics, along with a bounding box for the `geometry` column.
 * A small set of high priority columns are ordered as the first column chunks stored in each row group; all other column chunks are non-deterministically ordered afterwards by the default settings of the Arrow library.
 * String columns use dictionary encoding while all other columns use zStandard compression.
 
@@ -46,8 +47,8 @@ Each tile is formatted as a **GeoParquet** file with the following characteristi
 | fpb_warning_flag | | - | | No | No |
 | h_li | | - | | Yes | No |
 | h_li_sigma | | - | | Yes | No |
-| geometry.y | | latitude | | Yes | No |
-| geometry.x | | longitude | | Yes | No |
+| geometry.y | | latitude | | Yes | Bounding box |
+| geometry.x | | longitude | | Yes | Bounding box |
 | segment_id | | - | | Yes | No |
 | sigma_geo_h | | - | | No | No |
 | fpb_mean_corr | | bias_correction | | No | No |
@@ -112,7 +113,7 @@ Sitting next to the data tiles are statistics tiles which can be used for more c
 
 The statistics tiles are named as follows:
 
-`s3://sliderule-products/atl06t/v4/stats/ATL06S_S{CELL_ID:016X}.parquet`
+`s3://sliderule-products/atl06t/v5/stats/ATL06S_S{CELL_ID:016X}.parquet`
 
 where ***CELL_ID*** is the S2 Geometry cell ID for the level of the file.
 

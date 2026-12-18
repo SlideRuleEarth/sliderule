@@ -13238,7 +13238,7 @@ packages:
   - numpy
   - geopandas
   - shapely
-  - pyarrow
+  - pyarrow>=20
   - duckdb ; extra == 'tile'
   - cryptography ; extra == 'sign'
   requires_python: '>=3.9'

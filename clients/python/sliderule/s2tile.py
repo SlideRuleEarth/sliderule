@@ -364,7 +364,7 @@ class Reader:
 class Atl06t(Reader):
 
     BUCKET = "sliderule-public"
-    PREFIX = "atl06tv4"
+    PREFIX = "atl06tv5"
     TILE_S2_CELL_LEVEL = 7 # ~5188 km^2, 98K cells globally
     SEGMENT_S2_CELL_LEVEL = 18 # ~1150 m^2
     STAT_LEVEL_DELTA = 7

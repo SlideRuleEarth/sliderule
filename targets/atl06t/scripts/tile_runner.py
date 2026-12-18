@@ -21,6 +21,7 @@ runner = pysr.Runner()
 partition = runner.arguments[0]
 
 # constants
+GEOPARQUET_VERSION = "2.0.0" # geometry is the parquet GEOMETRY logical type, whose footer statistics are a bounding box
 ROW_GROUP_TARGET_SIZE_MB = 8 # MB
 ROW_BYTES_ESTIMATE = 150 # bytes; estimated compressed size of a row, only sizes the first row group
 WKB_CHUNK_LIMIT = 2**31 - 2**24 # bytes; safely below the ~2 GiB at which pyarrow splits a binary column into multiple chunks
@@ -42,6 +43,21 @@ FIRST_COLUMNS = [ # written first in each row group so reads of them are contigu
     "dh_fit_dx",
     "dh_fit_dy"
 ]
+
+# pyarrow only writes the GEOMETRY logical type for a geoarrow.wkb extension array; unless that type is already
+# registered, geopandas defines a new (unequal) class for it on every call, so each row group would mismatch the
+# writer's schema; registering it once makes geopandas reuse it (note: files whose ARROW:schema tags the geometry
+# as geoarrow.wkb, as geopandas writes them, are now also read with this type instead of as plain binary)
+class WkbType(pa.ExtensionType):
+    def __init__(self, metadata=b""):
+        self._metadata = metadata
+        super().__init__(pa.binary(), "geoarrow.wkb")
+    def __arrow_ext_serialize__(self):
+        return self._metadata
+    @classmethod
+    def __arrow_ext_deserialize__(cls, storage_type, serialized):
+        return cls(serialized)
+pa.register_extension_type(WkbType())
 
 # create S3 client
 s3 = boto3.client("s3")
@@ -91,7 +107,7 @@ def build_in_memory(filenames):
     gdf["cell_id"] = assign_cell_ids(geometry.x.to_numpy(), geometry.y.to_numpy(), s2tile.Atl06t.SEGMENT_S2_CELL_LEVEL)
     del geometry
     gdf = gdf.set_index("cell_id").sort_index(kind="stable")
-    table = _geopandas_to_arrow(gdf, index=True)
+    table = _geopandas_to_arrow(gdf, index=True, schema_version=GEOPARQUET_VERSION)
     cell_ids = gdf.index.to_numpy()
     del gdf
     return table.schema, cell_ids, lambda start, end: table.slice(start, end - start)
@@ -224,7 +240,7 @@ def build_streaming(filenames):
         arrays = [take(field.name, rows) if field.name in chunked else pa.array(columns[field.name][rows], type=field.type) for field in schema]
         gdf = _arrow_to_geopandas(pa.Table.from_arrays(arrays, schema=schema), geo_metadata)
         gdf.index = gpd.pd.Index(cell_ids[rows], name="cell_id")
-        return _geopandas_to_arrow(gdf, index=True)
+        return _geopandas_to_arrow(gdf, index=True, schema_version=GEOPARQUET_VERSION)
 
     # the schema (including the geo metadata) of the whole tile is the same as that of a subset of
     # rows containing every geometry type, each extreme of the bounding box, and a non-null value of
@@ -255,7 +271,8 @@ def write_optimized_parquet(schema, cell_ids, get_slice, output_file, target_byt
                               # byte_stream_split only takes effect on columns without dictionary encoding
                               use_dictionary=[name for name in schema.names if name not in floats],
                               use_byte_stream_split=floats,
-                              write_statistics=["cell_id", "time_ns"]) as writer:
+                              # for the geometry column this is a bounding box, not a min/max of the wkb
+                              write_statistics=["cell_id", "time_ns", "geometry"]) as writer:
             start, rows = 0, target_bytes // ROW_BYTES_ESTIMATE
             while start < num_rows:
                 end = min(start + rows, num_rows)
