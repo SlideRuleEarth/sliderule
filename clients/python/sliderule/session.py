@@ -451,7 +451,6 @@ class Session:
         '''
         gets a bearer token from authenticator to use in requests to sliderule services
         '''
-        import traceback
         # initialize local variables
         login_status = False
         login_url = "https://login." + self.domain
@@ -472,11 +471,13 @@ class Session:
                 self.sliderule_token = new_token['token']
                 self.sliderule_token_exp = int(((self.sliderule_token_metadata['exp'] - now) / 2) + now)
                 login_status = True
+                # attempt to store token to local cache
+                if not self.__store_cache(self.SLIDERULE_TOKEN_CACHE, new_token):
+                    self.logger.info(f"Unsuccessful storing token to local cache")
             else:
                 raise RuntimeError(f'{new_token}')
 
         except Exception as e:
-            traceback.print_exc()
             self.logger.error(f'Failure attempting to authenticate: {e}')
 
         # log status
@@ -680,10 +681,6 @@ class Session:
                 result = response.json()
                 if result['status'] == 'success':
                     print(f"\bsuccess")
-                    # attempt to store token to local cache
-                    if not self.__store_cache(self.SLIDERULE_TOKEN_CACHE, result):
-                        self.logger.info(f"Unsuccessful storing token to local cache")
-                    # return metadata
                     return result
                 elif result['status'] == 'error':
                     self.logger.error(f'error polling for authorization: {result.get("error")}')
@@ -807,7 +804,7 @@ class Session:
             cache_dir = Path(Path.home() / ".cache" / "sliderule")
             cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             cache_file = cache_dir / filename
-            fd = os.open(cache_file, os.O_WRONLY | os.O_CREAT, mode=0o600)
+            fd = os.open(cache_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode=0o600)
             with os.fdopen(fd, "w") as file:
                 file.write(json.dumps(contents))
             return True

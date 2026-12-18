@@ -32,7 +32,6 @@ class Tool:
         # create sliderule session
         if args.net:
             self.session = sliderule.create_session(domain=args.domain, verbose=args.verbose, rethrow=True)
-            self.session.authenticate() # gives privileges to access SlideRule Runner
         # aws clients
         self.s3 = boto3.client("s3", region_name="us-west-2")
 
