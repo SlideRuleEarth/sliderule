@@ -6,7 +6,8 @@ partition-test:
 	python scripts/build.py --partition --test
 
 partition:
-	sliderule-runner submit p1 scripts/partition_runner.py /data/ATL06/atl06_granules.txt --vcpus 1 --memory 8000 --image pysr:unstable
+	python scripts/build.py --credentials
+	sliderule-runner submit p1 scripts/partition_runner.py /data/ATL06/atl06_granules.txt --vcpus 1 --memory 8000 --image pysr:unstable --secrets ~/.sliderule_secrets
 
 list-partitions:
 	python scripts/build.py --list_tiles
@@ -15,13 +16,15 @@ tile-test:
 	python scripts/build.py --tile --workers 4 --test
 
 tile:
-	sliderule-runner submit t1 scripts/tile_runner.py /data/ATL06/atl06_tiles.txt --image pysr:unstable
+	python scripts/build.py --credentials
+	sliderule-runner submit t1 scripts/tile_runner.py /data/ATL06/atl06_tiles.txt --image pysr:unstable --secrets ~/.sliderule_secrets
 
 stat-test:
 	python scripts/build.py --stat --test
 
 stat:
-	sliderule-runner submit s2 scripts/stat_runner.py /data/ATL06/atl06_stats_l7.txt --image pysr:unstable --vcpus 2 --memory 8000
+	python scripts/build.py --credentials
+	sliderule-runner submit s2 scripts/stat_runner.py /data/ATL06/atl06_stats_l7.txt --image pysr:unstable --vcpus 2 --memory 8000 --secrets ~/.sliderule_secrets
 
 stack:
 	python scripts/build.py --stack --stat_level 6
