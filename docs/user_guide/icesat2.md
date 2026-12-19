@@ -280,6 +280,14 @@ Ancillary data returned from the `atl08` and `atl08p` APIs come from the land_se
   1. Nearest Neighbor (Mode): the value that appears most often in the extent is selected.  This is the default method.  For example, if a user specifies `atl08_fields": ["asr"]`` in their parameters, and the PhoREAL extent consists of mostly two-thirds of one ATL08 segment, and a third of the next ATL08 segment (and if the photons rate is consistent across those two ATL08 segments), then the value returned by the nearest neighbor processing will be the ATL08 land_segment value from the first ATL08 segment.
   2. Interpolation (Average): the value that is the average of all the per-photon values provided.  This is only performed when the user appends a "%" to the end of the field's name in the field list parameter.  For example, if a user specifies `atl08_fields": ["asr%"]`` in their parameters, then the returned result is the average of all of the "asr" values in the PhoREAL extent.  Note that the GeoDataFrame returned to the user will include the "%" in the column name for this particular field - that is so a user can request both nearest neighbor and interpolated values for the same field in a single request.
 
+### 1.7 Geolocation Correction
+
+The `geoloc_corr` parameter applies a geolocation correction to the ATL03 photons before surface fits, vegetation metrics and raster sampling. See [Geolocation Correction](/user_guide/geolocation_correction.md) for the background, the available corrections and their limits.
+
+* `geoloc_corr`: settings of the geolocation correction
+    - `correction`: "conus", "manual" or "none" (default)
+    - `N`, `E`, `U`: with "manual", lists of six corrections in meters to the north, to the east and up, one per beam in the order gt1l, gt1r, gt2l, gt2r, gt3l, gt3r
+
 ## 2. ATL06 - `atl06x`
 
 The SlideRule `atl06x` endpoint provides a service for ATL06 subsetting and custom processing.  This endpoint queries ATL06 input granules for segment heights and locations based on geographic and temporal ranges.  The resulting extents are typically directly returned to the client, but may be passed to downstream algorithms and custom processing steps like raster sampling.
