@@ -29,6 +29,7 @@ project:
         - file: user_guide/raster_sampling.md
         - file: user_guide/arrow_output.md
         - file: user_guide/icesat2.md
+        - file: user_guide/geolocation_correction.md
         - file: user_guide/gedi.md
         - file: user_guide/versioning.md
         - file: user_guide/articles.md
