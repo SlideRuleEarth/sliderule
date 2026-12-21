@@ -945,7 +945,7 @@ release: ## tag and release sliderule; needs RELEASE
 	make cluster-docker VERSION=latest
 	make cluster-docker-push VERSION=latest
 
-release-full: sliderule-buildenv-docker pysr-lock release ## full release including updating all environments; needs RELEASE
+release-full: sliderule-buildenv-docker pysr-lock ams-lock release ## full release including updating all environments; needs RELEASE
 
 ########################
 # Clean Up Targets
