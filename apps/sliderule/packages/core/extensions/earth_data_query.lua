@@ -96,7 +96,7 @@ ASSETS = {
         endpoint    = "s3.us-west-2.amazonaws.com",
         provider    = "NSIDC_CPRD",
         version     = "003",
-        api         = "cmr",
+        api         = "ams",
         formats     = {".h5"},
     },
     ["gedil4a"] = {
