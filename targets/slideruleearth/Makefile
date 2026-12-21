@@ -155,7 +155,6 @@ EMAIL_STACKNAME = email-$(BASE_DOMAIN)
 DOCUMENTATION_STACKNAME = documentation-$(BASE_DOMAIN)
 # not scoped to domain (we only want one)
 RECORDER_STACKNAME = recorder
-TESTRUNNER_STACKNAME = testrunner
 
 AMS_HOSTNAME = ams.$(DOMAIN)
 AUTHENTICATOR_HOSTNAME = login.$(DOMAIN)
