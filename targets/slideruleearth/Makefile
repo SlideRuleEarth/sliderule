@@ -861,6 +861,9 @@ email-test: ## run email tests
 # Documentation Targets
 ########################
 
+documentation-lock: ## create lock file for pixi enviroment
+	cd $(DOCUMENTATION_SOURCE_DIR) && pixi update
+
 documentation-prep: ## create environment for building documentation
 	rm -Rf $(DOCUMENTATION_STAGE_DIR)
 	mkdir -p $(DOCUMENTATION_STATIC_DIR)
@@ -890,6 +893,7 @@ documentation-openapi: ## render each bundled openapi spec to html with redocly 
 	cp -R $(DOCUMENTATION_OPENAPI_DIR) $(DOCUMENTATION_HTML_DIR)/openapi
 
 documentation: openapi ## generate the static documentation (uses the docs/pixi.toml environment, requires `sliderule` to be built)
+	make documentation-lock
 	make documentation-prep
 	make documentation-build
 	make documentation-openapi
