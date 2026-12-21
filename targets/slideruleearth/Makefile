@@ -456,7 +456,7 @@ cluster-take-offline: ## destroy dns entry of public cluster
 	aws cloudformation delete-stack --stack-name dns
 
 cluster-direct-describe: ## directly status cluster created via cloud formation
-	aws cloudformation describe-stack-events --stack-name $(CLUSTER)-cluster
+	aws cloudformation describe-events --stack-name $(CLUSTER)-cluster
 
 cluster-direct-destroy: ## directly destroys cluster via cloud formation
 	aws cloudformation delete-stack --stack-name $(CLUSTER)-cluster
@@ -509,7 +509,7 @@ ams-create: ams-docker ams-docker-push ## creates the lambda ams functions; uses
 	@echo "MUST RUN: sliderule-ams manifest --domain $(DOMAIN)"
 
 ams-describe: ## status the creation/deletion of the ams functions
-	aws cloudformation describe-stack-events --stack-name $(AMS_STACKNAME)
+	aws cloudformation describe-events --stack-name $(AMS_STACKNAME)
 
 ams-delete: ## deletes the lambda ams functions
 	aws cloudformation delete-stack --stack-name $(AMS_STACKNAME)
@@ -538,7 +538,7 @@ recorder-create:  ## creates the lambda recorder functions
 	aws cloudformation wait stack-create-complete --stack-name $(RECORDER_STACKNAME)
 
 recorder-describe: ## status the creation/deletion of the recorder functions
-	aws cloudformation describe-stack-events --stack-name $(RECORDER_STACKNAME)
+	aws cloudformation describe-events --stack-name $(RECORDER_STACKNAME)
 
 recorder-delete: ## deletes the lambda recorder functions
 	aws athena delete-work-group --work-group $(RECORDER_STACKNAME)-workgroup --recursive-delete-option
@@ -583,7 +583,7 @@ authenticator-create: authenticator-build  ## creates the lambda authenticator f
 	aws cloudformation wait stack-create-complete --stack-name $(AUTHENTICATOR_STACKNAME)
 
 authenticator-describe: ## status the creation/deletion of the authenticator functions
-	aws cloudformation describe-stack-events --stack-name $(AUTHENTICATOR_STACKNAME)
+	aws cloudformation describe-events --stack-name $(AUTHENTICATOR_STACKNAME)
 
 authenticator-output: ## get the outputs from the creation of the authenticator stack
 	aws cloudformation describe-stacks --stack-name $(AUTHENTICATOR_STACKNAME) --output text
@@ -654,7 +654,7 @@ provisioner-create: provisioner-build ## creates the lambda provisioner function
 	aws cloudformation wait stack-create-complete --stack-name $(PROVISIONER_STACKNAME)
 
 provisioner-describe: ## status the creation/deletion of the provisioner functions
-	aws cloudformation describe-stack-events --stack-name $(PROVISIONER_STACKNAME)
+	aws cloudformation describe-events --stack-name $(PROVISIONER_STACKNAME)
 
 provisioner-delete: ## deletes the lambda provisioner functions
 	aws s3 rm s3://$(PROJECT_BUCKET)/$(PROJECT_FOLDER)/$(PROVISIONER_ZIPFILE)
@@ -715,7 +715,7 @@ runner-create: runner-build ## creates the lambda runner functions
 	aws cloudformation wait stack-create-complete --stack-name $(RUNNER_STACKNAME)
 
 runner-describe: ## status the creation/deletion of the runner functions
-	aws cloudformation describe-stack-events --stack-name $(RUNNER_STACKNAME)
+	aws cloudformation describe-events --stack-name $(RUNNER_STACKNAME)
 
 runner-delete: ## deletes the lambda runner functions
 	- aws batch update-job-queue --job-queue $(RUNNER_STACKNAME)-urgent-job-queue --state DISABLED
@@ -786,7 +786,7 @@ certbot-create: certbot-build ## creates the lambda certbot function
 	aws cloudformation wait stack-create-complete --stack-name $(CERTBOT_STACKNAME)
 
 certbot-describe: ## status the creation/deletion of the certbot function
-	aws cloudformation describe-stack-events --stack-name $(CERTBOT_STACKNAME)
+	aws cloudformation describe-events --stack-name $(CERTBOT_STACKNAME)
 
 certbot-delete: ## deletes the lambda certbot function
 	aws s3 rm s3://$(PROJECT_BUCKET)/$(PROJECT_FOLDER)/$(CERTBOT_ZIPFILE)
@@ -827,7 +827,7 @@ email-create: email-build ## creates the lambda email functions
 	aws ses set-active-receipt-rule-set --rule-set-name $(EMAIL_STACKNAME)-ruleset
 
 email-describe: ## status the creation/deletion of the email functions
-	aws cloudformation describe-stack-events --stack-name $(EMAIL_STACKNAME)
+	aws cloudformation describe-events --stack-name $(EMAIL_STACKNAME)
 
 email-delete: ## deletes the lambda email functions
 	-aws ses set-active-receipt-rule-set --region $(AWS_REGION)
@@ -914,7 +914,7 @@ documentation-create: ## create documentation stack
 	aws cloudformation wait stack-create-complete --region us-east-1 --stack-name $(DOCUMENTATION_STACKNAME)
 
 documentation-describe: ## status the creation/deletion of the documentation
-	aws cloudformation describe-stack-events --region us-east-1 --stack-name $(DOCUMENTATION_STACKNAME)
+	aws cloudformation describe-events --region us-east-1 --stack-name $(DOCUMENTATION_STACKNAME)
 
 documentation-delete: ## deletes the documentation stack
 	aws cloudformation delete-stack --region us-east-1 --stack-name $(DOCUMENTATION_STACKNAME)
