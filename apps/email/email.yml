@@ -12,12 +12,6 @@ Description: >
 # ---------------------------------------------------------------------------
 Parameters:
 
-  SupportEmails:
-    Type: CommaDelimitedList
-    Description: >
-      Comma-separated list of developer email addresses. Support mail is
-      forwarded here, and only these senders may broadcast to users@.
-
   SupportEmail:
     Type: String
     Description: >
