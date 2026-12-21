@@ -939,12 +939,14 @@ release: ## tag and release sliderule; needs RELEASE
 	gh release create $(RELEASE) -t $(RELEASE) --notes "see https://docs.slideruleearth.io/developer-guide/release-notes/"
 	make python-publish
 	make cli-publish
+	make ams-docker VERSION=latest
+	make ams-docker-push VERSION=latest
 	make pysr-docker VERSION=latest
 	make pysr-docker-push VERSION=latest
 	make cluster-docker VERSION=latest
 	make cluster-docker-push VERSION=latest
 
-release-full: sliderule-buildenv-docker pysr-lock ams-lock release ## full release including updating all environments; needs RELEASE
+release-full: sliderule-buildenv-docker ams-lock pysr-lock release ## full release including updating all environments; needs RELEASE
 
 ########################
 # Clean Up Targets
