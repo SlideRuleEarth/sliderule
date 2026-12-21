@@ -12,7 +12,7 @@ def generate_gateway_api(event):
     generated = datetime.now(timezone.utc)
     s3_key = f'{PROJECT_FOLDER}/ams/atl03r7-{generated.strftime("%Y-%m-%d-%H-%M-%S")}.db'
     # reading input (only a filename is taken from the request, so the csv can only come from the ams folder)
-    csv_file = f's3://{PROJECT_BUCKET}/{PROJECT_FOLDER}/ams/{os.path.basename(event["csv_file"])}'
+    csv_file = f's3://{PROJECT_BUCKET}/{PROJECT_FOLDER}/ams/atl03/{os.path.basename(event["csv_file"])}'
     db_file = "/tmp/atl03.db"
     # creating database
     print(f'Creating duckdb database {db_file} from {csv_file}')

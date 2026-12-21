@@ -25,7 +25,7 @@ def generate_gateway_api(event):
     # inputs (only filenames are taken from the request, so the files can only come from the ams folder)
     shapefile = os.path.basename(event["shapefile"])
     mappings_file = os.path.basename(event["mappings"])
-    granules_file = f's3://{PROJECT_BUCKET}/{prefix}{os.path.basename(event["granules"])}'
+    granules_file = f's3://{PROJECT_BUCKET}/{prefix}atl13/{os.path.basename(event["granules"])}'
     work_dir = "/tmp/atl13"
     db_file = "/tmp/atl13.db"
     # download shapefile along with its sidecar files (.dbf, .shx, .prj, ...)
