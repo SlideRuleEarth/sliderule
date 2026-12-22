@@ -49,6 +49,7 @@ docker pull $CONTAINER_REGISTRY/sliderule-buildenv:latest
 git clone https://github.com/SlideRuleEarth/sliderule.git
 cd /sliderule
 git checkout $BRANCH
+cd /sliderule/targets/slideruleearth
 
 #
 # Configure Logging
@@ -58,35 +59,23 @@ exec > /testrunner.log 2>&1
 #
 # Build and Run Self Tests
 #
-cd /sliderule/targets/slideruleearth
 make build CONFIG=debug BUILD_CMD="sh -c \"cd /sliderule/targets/slideruleearth && make config-debug && make && make selftest\""
-
-#
-# Build Cluster
-#
-make cluster-docker
 
 #
 # SlideRule PyTests
 #
-cd /sliderule/targets/slideruleearth
-docker compose up -d ilb sliderule
-cd /sliderule/clients/python
-/root/.pixi/bin/pixi run --locked --environment dev pytest --domain localhost --organization None
-cd /sliderule/targets/slideruleearth
-docker compose down ilb sliderule
+make cluster-docker
+docker compose up -d ilb
+make local-test RUN_VIA_DOCKER=1
+docker compose down ilb
 
 #
-# Provisioner PyTests
+# Service PyTests
 #
-cd /sliderule/apps/provisioner
-/root/.pixi/bin/pixi run --locked pytest
-
-#
-# AMS PyTests
-#
-cd /sliderule/apps/ams
-/root/.pixi/bin/pixi run --locked pytest
+make ams-test
+make authenticator-test
+make provisioner-test
+make runner-test
 
 #
 # Record of Run

@@ -341,8 +341,8 @@ python-test: ## run python client tests
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage report -m
 
-local-test: ## run python client tests against a local node (run) using the ams code in the working tree (ams-local); build the node first; uses ARGS
-	AMS_LAMBDA_ENDPOINT=http://localhost:19000 LOG_DIR=$(STAGE)/local-test ARGS="$(ARGS)" utilities/local_test.sh
+local-test: ## run python client tests against a local node and AMS; uses ARGS, RUN_VIA_DOCKER
+	AMS_LAMBDA_ENDPOINT=http://localhost:19000 LOG_DIR=$(STAGE)/local-test ARGS="$(ARGS)" RUN_VIA_DOCKER="$(RUN_VIA_DOCKER)" utilities/local_test.sh
 
 cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)

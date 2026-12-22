@@ -107,6 +107,9 @@ make runner-test
 ```
 `ARGS` is passed directly to pytest. All run inside their respective pixi environments.
 
+Run `make local-test RUN_VIA_DOCKER=1` from `targets/slideruleearth/` to run the local node
+using Docker Compose instead of the locally built executable.
+
 AMS tests and `make ams-local` require AWS credentials with read access to the project S3
 bucket and DuckDB's S3 support. They discover the latest databases without changing the DynamoDB
 manifest and open them directly from S3, as in Lambda. The defaults are `PROJECT_BUCKET=sliderule`
