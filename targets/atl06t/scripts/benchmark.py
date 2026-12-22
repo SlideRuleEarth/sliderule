@@ -3,7 +3,6 @@
 #
 import earthaccess
 from sliderule import sliderule, s2tile
-from h5coro import h5coro, s3driver
 import geopandas as gpd
 import argparse
 import time
@@ -28,7 +27,7 @@ parser.add_argument('--sliderule',      action='store_true',    default=False)
 parser.add_argument('--s2tile',         action='store_true',    default=False)
 parser.add_argument('--local',          action='store_true',    default=False)
 parser.add_argument('--time_spans',     action='store_true',    default=False)
-parser.add_argument('--aoi',            type=str,               default="antarctica")
+parser.add_argument('--aoi',            type=str,               default="greenland")
 args = parser.parse_args()
 
 #
@@ -238,9 +237,6 @@ def S2TileSubset(reader, name, aoi, start_time=None, end_time=None):
         "y_atc",
         "dh_fit_dx",
         "dh_fit_dy",
-        "e_bckgrd",
-        "layer_flag",
-        "tide_load",
         "sigma_geo_xt"
     ]
     gdf = reader.read_tiles(aoi, start_time, end_time, columns=columns)
@@ -261,11 +257,13 @@ if args.earthaccess and args.time_spans:
 
 # H5Coro - Spatial
 if args.h5coro:
+    from h5coro import h5coro, s3driver
     for i in range(len(aois)):
         H5CoroSubset(names[i], regions[names[i]]["poly"])
 
 # H5Coro - Temporal
 if args.h5coro and args.time_spans:
+    from h5coro import h5coro, s3driver
     H5CoroSubset(names[1], regions[names[1]]["poly"], "2020-08-27", "2020-08-28")
     H5CoroSubset(names[1], regions[names[1]]["poly"], "2020-08-27", "2020-11-28")
     H5CoroSubset(names[1], regions[names[1]]["poly"], "2020-08-27", "2021-08-28")
