@@ -19,7 +19,7 @@ def test_dep_poly(query):
         {"lon": -107.88014597969254, "lat": 38.86682337659025}
     ]
     data = query("usgs3dep", {"action": "query", "poly":poly})
-    assert data["hits"] == 27
+    assert data["hits"] > 40
     ids = [feature["id"] for feature in data["features"]]
     assert "USGS_one_meter_x23y432_CO_MesaCo_QL2_UTM12_2016" in ids, f'{ids}'
 

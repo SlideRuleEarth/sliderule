@@ -169,24 +169,30 @@ class TestParser:
 # open up latest log file and search for results
 selftest = TestParser("selftest", "/sliderule/stage/sliderule/bin/sliderule /sliderule/apps/sliderule/scripts/test_runner.lua")
 sliderule = TestParser("pytest", "rootdir: /sliderule/clients/python")
-provisioner = TestParser("pytest", "rootdir: /sliderule/apps/provisioner")
 ams = TestParser("pytest", "rootdir: /sliderule/apps/ams")
+authenticator = TestParser("pytest", "rootdir: /sliderule/apps/authenticator")
+provisioner = TestParser("pytest", "rootdir: /sliderule/apps/provisioner")
+runner = TestParser("pytest", "rootdir: /sliderule/apps/runner")
 with open(local_log_file, "r") as file:
     for line in file.readlines():
         line = line.strip()
         selftest.scrape(line)
         sliderule.scrape(line)
-        provisioner.scrape(line)
         ams.scrape(line)
+        authenticator.scrape(line)
+        provisioner.scrape(line)
+        runner.scrape(line)
 
 # parse results
 results["selftest"] = selftest.parse()
 results["sliderule"] = sliderule.parse()
-results["provisioner"] = provisioner.parse()
 results["ams"] = ams.parse()
+results["authenticator"] = authenticator.parse()
+results["provisioner"] = provisioner.parse()
+results["runner"] = runner.parse()
 
 # determine pass/fail
-results["status"] = selftest.status and sliderule.status and provisioner.status and ams.status
+results["status"] = selftest.status and sliderule.status and ams.status and authenticator.status and provisioner.status and runner.status
 
 # output results
 print(json.dumps(results, indent=2))
