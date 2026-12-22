@@ -85,6 +85,8 @@ wait_for() {
 # Main
 # ###############################
 
+eval "$(aws configure export-credentials --format env)"
+
 echo "Starting the local AMS server; log in $LOG_DIR/ams-local.log"
 start "$LOG_DIR/ams-local.log" make --no-print-directory ams-local
 wait_for "local AMS server" ams_ready "${pids[-1]}" "$LOG_DIR/ams-local.log"
