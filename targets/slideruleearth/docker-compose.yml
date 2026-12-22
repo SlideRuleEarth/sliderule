@@ -28,6 +28,7 @@ services:
       - CLUSTER=localhost
       - SERVICE=localhost
       - DOMAIN=localhost
+      - AMS_LAMBDA_ENDPOINT=http://localhost:19000
       - CONTAINER_REGISTRY=742127912612.dkr.ecr.us-west-2.amazonaws.com
     labels:
       - autoheal=true

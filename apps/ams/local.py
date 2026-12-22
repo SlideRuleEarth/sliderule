@@ -1,7 +1,7 @@
 #
 # Local AMS server
 #
-#   Runs the AMS query functions in this process, against the local copies of their databases
+#   Runs the AMS query functions in this process, against databases discovered in S3
 #   (see localdb.py), behind the AWS Lambda Invoke API, so that a SlideRule server running locally
 #   can use them in place of the deployed functions:
 #
@@ -15,7 +15,7 @@
 #
 
 import re
-import sys
+import os
 import json
 import time
 import uuid
@@ -99,7 +99,7 @@ class LambdaInvokeHandler(BaseHTTPRequestHandler):
         pass # each invocation is logged by do_POST instead
 
 def make_server(host, port):
-    """Create the server; the lambda functions must already be pointed at the local databases"""
+    """Create the server; the lambda functions must already be configured by localdb"""
     for function in FUNCTIONS:
         importlib.import_module(function) # fail now, not on the first request
     return ThreadingHTTPServer((host, port), LambdaInvokeHandler)
@@ -111,16 +111,13 @@ def make_server(host, port):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Run the AMS query functions locally behind the Lambda Invoke API")
     parser.add_argument("--host", default="127.0.0.1", help="address to listen on")
-    parser.add_argument("--port", type=int, default=9000, help="port to listen on")
+    parser.add_argument("--port", type=int, default=19000, help="port to listen on")
     args = parser.parse_args()
 
     import localdb
     localdb.install("local")
-    for path in localdb.missing():
-        print(f'Warning: {path} does not exist; requests that need it will fail', file=sys.stderr)
-
     server = make_server(args.host, args.port)
-    print(f'Serving the AMS functions ({", ".join(FUNCTIONS)}) from {localdb.DATA_DIR} at http://{args.host}:{server.server_port}', flush=True)
+    print(f'Serving the AMS functions ({", ".join(FUNCTIONS)}) from s3://{os.environ["PROJECT_BUCKET"]}/{os.environ["PROJECT_FOLDER"]}/ams/ at http://{args.host}:{server.server_port}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

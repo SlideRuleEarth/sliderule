@@ -2,16 +2,14 @@ import io
 import json
 import pytest
 import casals1b
-from localdb import CASALS1B_SEARCH_MASK
 
 class MockS3:
-    """Serves the local copy of the search mask in place of the one in s3"""
+    """Serves a search mask in place of the one in S3"""
     def __init__(self):
         self.keys = []
     def get_object(self, Bucket, Key):
         self.keys.append(Key)
-        with open(CASALS1B_SEARCH_MASK, "rb") as f:
-            return {"Body": io.BytesIO(f.read())}
+        return {"Body": io.BytesIO(b'{"type": "FeatureCollection", "features": []}')}
 
 @pytest.fixture
 def s3(monkeypatch):

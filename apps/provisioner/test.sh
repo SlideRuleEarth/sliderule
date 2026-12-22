@@ -70,11 +70,11 @@ make cluster-docker
 # SlideRule PyTests
 #
 cd /sliderule/targets/slideruleearth
-docker compose up -d ilb ams sliderule
+docker compose up -d ilb sliderule
 cd /sliderule/clients/python
 /root/.pixi/bin/pixi run --locked --environment dev pytest --domain localhost --organization None
 cd /sliderule/targets/slideruleearth
-docker compose down ilb ams sliderule
+docker compose down ilb sliderule
 
 #
 # Provisioner PyTests

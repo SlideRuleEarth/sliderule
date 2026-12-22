@@ -3,7 +3,6 @@
 # Runs the python client tests against a local node that uses the AMS code in the working tree
 #
 #   Started by `make local-test`, which passes its settings in the environment:
-#       AMS_LOCAL_PORT  port of the local AMS server (make ams-local)
 #       LOG_DIR         directory the logs of the AMS server and the node are written to
 #       ARGS            passed on to pytest (make python-test)
 #
@@ -18,7 +17,6 @@ cd "$(dirname "$0")/.." # targets/slideruleearth, where the makefile is
 NODE_PORT=9081 # app_port of the node
 STARTUP_TIMEOUT=300 # seconds
 
-AMS_URL="http://localhost:${AMS_LOCAL_PORT}"
 NODE_URL="http://localhost:${NODE_PORT}"
 
 mkdir -p "$LOG_DIR"
@@ -57,7 +55,7 @@ trap 'exit 130' INT TERM
 # ###############################
 
 ams_ready() {
-    curl -s -o /dev/null "$AMS_URL/" # any http response means the server is listening
+    curl -s -o /dev/null "$AMS_LAMBDA_ENDPOINT/" # any http response means the server is listening
 }
 
 node_ready() {
@@ -87,16 +85,12 @@ wait_for() {
 # Main
 # ###############################
 
-# a service already listening would be tested in place of the one started here
-if ams_ready; then echo "something is already listening on port $AMS_LOCAL_PORT (the local AMS server)" >&2; exit 1; fi
-if curl -s -o /dev/null "$NODE_URL/"; then echo "something is already listening on port $NODE_PORT (the node)" >&2; exit 1; fi
-
 echo "Starting the local AMS server; log in $LOG_DIR/ams-local.log"
-start "$LOG_DIR/ams-local.log" make --no-print-directory ams-local AMS_LOCAL_PORT="$AMS_LOCAL_PORT"
+start "$LOG_DIR/ams-local.log" make --no-print-directory ams-local
 wait_for "local AMS server" ams_ready "${pids[-1]}" "$LOG_DIR/ams-local.log"
 
 echo "Starting the node; log in $LOG_DIR/node.log"
-start "$LOG_DIR/node.log" make --no-print-directory run AMS_LAMBDA_ENDPOINT="$AMS_URL"
+start "$LOG_DIR/node.log" make --no-print-directory run AMS_LAMBDA_ENDPOINT="$AMS_LAMBDA_ENDPOINT"
 wait_for "node" node_ready "${pids[-1]}" "$LOG_DIR/node.log"
 
 make --no-print-directory python-test DOMAIN="localhost:$NODE_PORT" CLUSTER=None ARGS="$ARGS"

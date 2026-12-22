@@ -4,7 +4,7 @@ import pytest
 # #######################
 # Environment
 #
-#   The lambda functions are pointed at the local copies of their databases (see localdb.py)
+#   The lambda functions are pointed at the S3 databases (see localdb.py)
 #   here, before pytest imports any test module.
 # #######################
 

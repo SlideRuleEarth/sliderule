@@ -90,8 +90,6 @@ class FakeS3:
 def project(monkeypatch):
     monkeypatch.setattr(is2gt, "PROJECT_BUCKET", "bucket")
     monkeypatch.setattr(is2gt, "PROJECT_FOLDER", "folder")
-    # is2gt takes duckdb from ams, which localdb replaces with a connect that adds a temporary
-    # metadata table (shadowing the one the database is generated with)
     monkeypatch.setattr(is2gt, "duckdb", duckdb)
 
 @pytest.fixture

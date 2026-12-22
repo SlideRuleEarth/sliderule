@@ -97,7 +97,7 @@ def lambda_handler(event, product, routes):
 # Gateway API Functions
 # ###############################
 
-def build_manifest_gateway_api(event):
+def discover_manifest():
     # list all files directly under the ams folder
     s3 = boto3.client('s3')
     prefix = f'{PROJECT_FOLDER}/ams/'
@@ -110,8 +110,13 @@ def build_manifest_gateway_api(event):
         pattern = re.compile(rf'{re.escape(key)}-\d{{4}}(-\d{{2}}){{5}}\.{re.escape(entry["format"])}')
         matches = [filename for filename in filenames if pattern.fullmatch(filename)]
         if len(matches) == 0:
-            print(f'No file found for {key}, leaving manifest entry unchanged')
+            print(f'No file found for {key}')
             continue
         manifest[key] = f's3://{PROJECT_BUCKET}/{prefix}{max(matches)}' # timestamp format sorts chronologically
-        _manifest.put_item(Item={"id": key, "value": manifest[key]})
+    return manifest
+
+def build_manifest_gateway_api(event):
+    manifest = discover_manifest()
+    for key, value in manifest.items():
+        _manifest.put_item(Item={"id": key, "value": value})
     return manifest

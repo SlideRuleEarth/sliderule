@@ -1,24 +1,24 @@
 # SlideruleEarth Makefile
 #
-#	|-------------------------------|
-#   |   Certbot: ssl certificates   |
-#   |-------------------------------|
+#	|-------------------------------|   |-------------------------------|
+#   |   Certbot: ssl certificates   |   |      Recorder: telemetry      |
+#   |-------------------------------|   |-------------------------------|
 #                  	|
 #	|-------------------------------|
 #   |    Authenticator: login       |
 #   |-------------------------------|
 #					|
-#	|-------------------------------|
-#   |    Provisioner: resources     |
-#   |-------------------------------|
+#	|-------------------------------|   |-------------------------------|
+#   |    Provisioner: resources     |   |     Runner: job processing    |
+#   |-------------------------------|   |-------------------------------|
 #					|
-#	|-------------------------------|
-#   |  Cluster: science processing  |
-#   |-------------------------------|
+#	|-------------------------------|   |-------------------------------|
+#   |  Cluster: science processing  | - |     Asset Metadata System     |
+#   |-------------------------------|   |-------------------------------|
 #			|				 |
-#	|---------------| |-------------|
-#   | Python Client | | Web Client  |
-#   |---------------| |-------------|
+#	|---------------| |-------------|   |-------------------------------|
+#   | Python Client | | Web Client  |   |     Command Line Clients      |
+#   |---------------| |-------------|   |-------------------------------|
 #
 # Typical workflows
 #
@@ -176,10 +176,6 @@ JWT_ISSUER = https://$(AUTHENTICATOR_HOSTNAME)
 USERS_FILENAME = users.json
 TRUSTED_REDIRECT_HOSTS ?= "$(DOMAIN) localhost 127.0.0.1"
 
-AMS_LAMBDA_ENDPOINT ?= # e.g. http://localhost:9000 to use the server started by ams-local; empty for the deployed AMS
-AMS_LOCAL_PORT ?= 9000
-AMS_DATA_DIR ?= /data
-
 HOSTED_ZONE_ID = $(shell aws route53 list-hosted-zones-by-name \
   --dns-name $(DOMAIN) \
   --query "HostedZones[?Name=='$(DOMAIN).'].Id" \
@@ -265,7 +261,6 @@ run: ## run the node locally
 	SERVICE=localhost \
 	DOMAIN=localhost \
 	CONTAINER_REGISTRY=$(CONTAINER_REGISTRY) \
-	AMS_LAMBDA_ENDPOINT=$(AMS_LAMBDA_ENDPOINT) \
 	$(RUNNER) $(INSTALLDIR)/bin/sliderule $(RUN_CMD)
 
 build: ## build the code using the build environment docker container
@@ -346,8 +341,8 @@ python-test: ## run python client tests
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage run -m pytest --domain $(DOMAIN) --organization $(CLUSTER) $(ARGS)
 	cd $(PYTHON_CLIENT_DIR) && $(PIXI_RUN) coverage report -m
 
-local-test: ## run python client tests against a local node (run) using the ams code in the working tree (ams-local); build the node first; uses ARGS, AMS_LOCAL_PORT, AMS_DATA_DIR
-	AMS_LOCAL_PORT=$(AMS_LOCAL_PORT) LOG_DIR=$(STAGE)/local-test ARGS="$(ARGS)" utilities/local_test.sh
+local-test: ## run python client tests against a local node (run) using the ams code in the working tree (ams-local); build the node first; uses ARGS
+	AMS_LAMBDA_ENDPOINT=http://localhost:19000 LOG_DIR=$(STAGE)/local-test ARGS="$(ARGS)" utilities/local_test.sh
 
 cli-publish: ## build and publish the command line tool
 	- rm -Rf $(CLI_STAGE_DIR)
@@ -519,8 +514,8 @@ ams-test: ## run ams tests
 	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
 
-ams-local: ## serve the ams query functions in the working tree locally, for `make run AMS_LAMBDA_ENDPOINT=http://localhost:9000`; uses AMS_LOCAL_PORT, AMS_DATA_DIR
-	cd $(ROOT)/apps/ams && AMS_DATA_DIR=$(AMS_DATA_DIR) pixi run --locked python local.py --port $(AMS_LOCAL_PORT)
+ams-local: ## serve the ams query functions locally using S3 databases; uses PROJECT_BUCKET, PROJECT_FOLDER
+	cd $(ROOT)/apps/ams && PROJECT_BUCKET=$(PROJECT_BUCKET) PROJECT_FOLDER=$(PROJECT_FOLDER) pixi run --locked python local.py
 
 ########################
 # Recorder Targets

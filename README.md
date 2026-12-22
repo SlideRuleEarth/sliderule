@@ -107,6 +107,12 @@ make runner-test
 ```
 `ARGS` is passed directly to pytest. All run inside their respective pixi environments.
 
+AMS tests and `make ams-local` require AWS credentials with read access to the project S3
+bucket and DuckDB's S3 support. They discover the latest databases without changing the DynamoDB
+manifest and open them directly from S3, as in Lambda. The defaults are `PROJECT_BUCKET=sliderule`
+and `PROJECT_FOLDER=cf`; set these environment variables for tests or make variables for
+`ams-local` to use another location.
+
 ### Pixi Environments
 
 Each service has its own [pixi](https://pixi.sh) manifest and checked in `pixi.lock`. The `make` targets run inside them with `pixi run`, which creates the environment on first use. To work in one interactively, run `pixi shell` (plus `-e <env>` where shown) from the manifest's directory.
