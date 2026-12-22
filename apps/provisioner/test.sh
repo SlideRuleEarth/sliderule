@@ -41,6 +41,7 @@ aws s3 cp s3://$PROJECT_BUCKET/$PROJECT_FOLDER/server/ /data/ --recursive
 # Install Pixi
 #
 curl -fsSL https://pixi.sh/install.sh | PIXI_VERSION=v0.85.0 bash
+export PATH="$HOME/.pixi/bin:$PATH"
 
 #
 # Setup and Clone SlideRule Repository
@@ -62,16 +63,16 @@ exec > /testrunner.log 2>&1
 make build CONFIG=debug BUILD_CMD="sh -c \"cd /sliderule/targets/slideruleearth && make config-debug && make && make selftest\""
 
 #
-# SlideRule PyTests
+# Setup Environment
 #
 make cluster-docker
 docker compose up -d ilb
-make local-test RUN_VIA_DOCKER=1
-docker compose down ilb
+eval "$(aws configure export-credentials --format env)"
 
 #
-# Service PyTests
+# SlideRule PyTests
 #
+make local-test RUN_VIA_DOCKER=1
 make ams-test
 make authenticator-test
 make provisioner-test

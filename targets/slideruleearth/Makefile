@@ -510,7 +510,10 @@ ams-delete: ## deletes the lambda ams functions
 	aws cloudformation delete-stack --stack-name $(AMS_STACKNAME)
 	aws cloudformation wait stack-delete-complete --stack-name $(AMS_STACKNAME)
 
-ams-test: ## run ams tests
+ams-install: ## install extensions needed for ams tests
+	cd $(ROOT)/apps/ams && pixi run python -c "import duckdb; duckdb.connect().execute('INSTALL spatial; LOAD spatial;')
+
+ams-test: ams-install ## run ams tests
 	cd $(ROOT)/apps/ams && pixi run --locked coverage run -m pytest $(ARGS)
 	cd $(ROOT)/apps/ams && pixi run --locked coverage report -m
 

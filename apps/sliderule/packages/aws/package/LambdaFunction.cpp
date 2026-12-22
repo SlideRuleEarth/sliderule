@@ -78,7 +78,7 @@ string LambdaFunction::invoke(const char* name, const char* event, int timeout, 
     if(outcome.IsSuccess())
     {
         // read response payload
-        Aws::Lambda::Model::InvokeResult result = outcome.GetResultWithOwnership();
+        const Aws::Lambda::Model::InvokeResult result = outcome.GetResultWithOwnership();
         std::stringstream response;
         response << result.GetPayload().rdbuf();
 

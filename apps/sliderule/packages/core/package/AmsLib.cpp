@@ -112,7 +112,7 @@ AmsLib::rsps_t AmsLib::request (service_t service, const char* parms, int timeou
     const FString name("ams-%s-%s", base_domain.c_str(), service2name(service));
 
     // invoke the lambda function and get result (at the configured endpoint, if any, e.g. a local ams server)
-    string result = LambdaFunction::invoke(name.c_str(), parms, timeout, SystemConfig::settings().amsLambdaEndpoint.value.c_str());
+    const string result = LambdaFunction::invoke(name.c_str(), parms, timeout, SystemConfig::settings().amsLambdaEndpoint.value.c_str());
 
     // parse result
     if(result.empty())
@@ -186,14 +186,14 @@ int AmsLib::luaRequest(lua_State* L)
         const int timeout = LuaObject::getLuaInteger(L, 3, true, SystemConfig::settings().requestTimeoutSec.value);
 
         // get service
-        service_t service = str2service(service_str);
+        const service_t service = str2service(service_str);
         if(service == INVALID)
         {
             throw RunTimeException(CRITICAL, RTE_FAILURE, "unsupported service: %s", service_str);
         }
 
         // make request
-        rsps_t rsps = request(service, parms, timeout);
+        const rsps_t rsps = request(service, parms, timeout);
         if(!rsps.status)
         {
             throw RunTimeException(CRITICAL, RTE_FAILURE, "%s", rsps.response.c_str());
