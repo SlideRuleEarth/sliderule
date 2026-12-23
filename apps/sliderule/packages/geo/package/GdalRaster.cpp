@@ -941,15 +941,18 @@ void GdalRaster::resamplePixel(const OGRPoint* poi, GDALRasterBand* band, Raster
         /* If zero radius provided, use defaul kernels for each sampling algorithm */
         if(parms->sampling_radius == 0)
         {
+            /* Bilinear, Cubic and CubicSpline interpolate the raster at the point */
+            if(parms->sampling_algo == GeoFields::BILINEAR_ALGO ||
+               parms->sampling_algo == GeoFields::CUBIC_ALGO ||
+               parms->sampling_algo == GeoFields::CUBICSPLINE_ALGO)
+            {
+                interpolatePixel(poi, band, sample);
+                return;
+            }
+
             int kernel = 0;
 
-            if (parms->sampling_algo == GeoFields::BILINEAR_ALGO)
-                kernel = 2; /* 2x2 kernel */
-            else if (parms->sampling_algo == GeoFields::CUBIC_ALGO)
-                kernel = 4; /* 4x4 kernel */
-            else if (parms->sampling_algo == GeoFields::CUBICSPLINE_ALGO)
-                kernel = 4; /* 4x4 kernel */
-            else if (parms->sampling_algo == GeoFields::LANCZOS_ALGO)
+            if (parms->sampling_algo == GeoFields::LANCZOS_ALGO)
                 kernel = 6; /* 6x6 kernel */
             else if (parms->sampling_algo == GeoFields::AVERAGE_ALGO)
                 kernel = 6; /* No default kernel, pick something */
@@ -1031,6 +1034,188 @@ namespace
             return !std::isfinite(v) || (test && std::fabs(v - nd) <= eps);
         }
     };
+}
+
+/*----------------------------------------------------------------------------
+ * Interpolation kernels, the same as GDAL's (alg/gdalresamplingkernels.h)
+ *----------------------------------------------------------------------------*/
+namespace
+{
+    /* Catmull-Rom cubic convolution kernel, a = -0.5 */
+    double cubicKernel(double x)
+    {
+        const double ax = std::fabs(x);
+        if(ax <= 1.0) return (x * x * ((1.5 * ax) - 2.5)) + 1.0;
+        if(ax <= 2.0) return (x * x * ((-0.5 * ax) + 2.5)) - (4.0 * ax) + 2.0;
+        return 0.0;
+    }
+
+    /* Cubic B-spline kernel; it smooths, so it does not return the pixel value at a pixel center */
+    double cubicSplineKernel(double x)
+    {
+        const double ax = std::fabs(x);
+        if(ax <= 1.0) return (4.0 - (6.0 * ax * ax) + (3.0 * ax * ax * ax)) / 6.0;
+        if(ax <= 2.0) return (2.0 - ax) * (2.0 - ax) * (2.0 - ax) / 6.0;
+        return 0.0;
+    }
+}
+
+/*----------------------------------------------------------------------------
+ * interpolatePixel
+ *
+ *  Bilinear, Cubic and CubicSpline interpolation of the raster at the point,
+ *  used when the sampling radius is zero. Pixel centers sit at half-integer
+ *  pixel coordinates. Bilinear weights the 2x2 nearest pixel centers; Cubic
+ *  (Catmull-Rom) and CubicSpline (B-spline) weight the 4x4 nearest pixel
+ *  centers. The weights are GDAL's, as in GDALRasterBand::InterpolateAtPoint
+ *  and gdalwarp. The kernel window is read at its native size, so GDAL does
+ *  not resample it and never answers the read from an overview.
+ *
+ *  A pixel is invalid when it lies outside the raster or when WindowNodata
+ *  rejects it (not finite, or equal to the band's nodata value):
+ *   - the sample is NaN when the pixel that contains the point is invalid
+ *   - Bilinear uses the valid pixels of its 2x2 kernel, with their weights
+ *     scaled to sum to one
+ *   - CubicSpline does the same over its 4x4 kernel, as gdalwarp does; its
+ *     weights are never negative
+ *   - Cubic falls back to that Bilinear rule when any pixel of its 4x4
+ *     kernel is invalid, whatever its weight, as gdalwarp does for Cubic,
+ *     because its weights can be negative
+ *  A point within half a pixel of the raster edge therefore gets the edge
+ *  pixels interpolated along the edge.
+ *----------------------------------------------------------------------------*/
+void GdalRaster::interpolatePixel(const OGRPoint* poi, GDALRasterBand* band, RasterSample* sample)
+{
+    /* Continuous pixel coordinates of the point */
+    double px = 0.0;
+    double py = 0.0;
+    map2pixel(poi, px, py);
+    const int cols = static_cast<int>(xsize);
+    const int rows = static_cast<int>(ysize);
+
+    /* Pixel that contains the point; a point on the east or south edge belongs to the last column or row */
+    const int cx = std::clamp(static_cast<int>(std::floor(px)), 0, cols - 1);
+    const int cy = std::clamp(static_cast<int>(std::floor(py)), 0, rows - 1);
+
+    /* Pixel whose center is up and to the left of the point, and the offset of the point from that center */
+    const double u = px - 0.5;
+    const double v = py - 0.5;
+    const int x0 = static_cast<int>(std::floor(u));
+    const int y0 = static_cast<int>(std::floor(v));
+    const double fx = u - x0;
+    const double fy = v - y0;
+
+    /* Kernel window, clipped to the raster */
+    const bool bilinear = (parms->sampling_algo == GeoFields::BILINEAR_ALGO);
+    const int k = bilinear ? 2 : 4;
+    const int kx = bilinear ? x0 : x0 - 1;
+    const int ky = bilinear ? y0 : y0 - 1;
+    const int wx0 = std::max(kx, 0);
+    const int wy0 = std::max(ky, 0);
+    const int wx1 = std::min(kx + k, cols);
+    const int wy1 = std::min(ky + k, rows);
+    if(wx1 <= wx0 || wy1 <= wy0)
+    {
+        /* The point passed the bounding box test but lies outside the pixel grid,
+         * which can only happen for a rotated geotransform; no pixel holds it */
+        sample->value = std::numeric_limits<double>::quiet_NaN();
+        sample->bandName = band->GetDescription();
+        return;
+    }
+    const int ww = wx1 - wx0;
+
+    double window[16] = {};
+    GDALRasterIOExtraArg args;
+    INIT_RASTERIO_EXTRA_ARG(args);
+    readWithRetry(band, wx0, wy0, ww, wy1 - wy0, window, ww, wy1 - wy0, &args);
+
+    /* Pixel validity: the same test as the zonal statistics and slope windows */
+    int hasNodata = FALSE;
+    const double nodata = band->GetNoDataValue(&hasNodata);
+    const WindowNodata nodataTest(hasNodata, nodata);
+    auto pixel = [&](int col, int row, double& z) -> bool
+    {
+        if(col < wx0 || col >= wx1 || row < wy0 || row >= wy1) return false;
+        z = window[((row - wy0) * ww) + (col - wx0)];
+        return !nodataTest.invalid(z);
+    };
+
+    double value = std::numeric_limits<double>::quiet_NaN();
+    double z = 0.0;
+    if(pixel(cx, cy, z))
+    {
+        bool done = false;
+
+        if(!bilinear)
+        {
+            const bool spline = (parms->sampling_algo == GeoFields::CUBICSPLINE_ALGO);
+            double wxs[4];
+            double wys[4];
+            for(int i = 0; i < 4; i++)
+            {
+                wxs[i] = spline ? cubicSplineKernel(i - 1 - fx) : cubicKernel(i - 1 - fx);
+                wys[i] = spline ? cubicSplineKernel(i - 1 - fy) : cubicKernel(i - 1 - fy);
+            }
+
+            double sum = 0.0;
+            double wsum = 0.0;
+            bool valid = true;
+            for(int j = 0; j < 4 && valid; j++)
+            {
+                for(int i = 0; i < 4 && valid; i++)
+                {
+                    const double w = wxs[i] * wys[j];
+                    if(pixel(kx + i, ky + j, z))
+                    {
+                        sum += w * z;
+                        wsum += w;
+                    }
+                    else if(!spline)
+                    {
+                        /* Cubic: any invalid pixel falls back to Bilinear */
+                        valid = false;
+                    }
+                }
+            }
+
+            /* CubicSpline: the pixel that contains the point is valid and lies within half a
+             * pixel of the point on each axis, so its weight is at least 0.479^2 = 0.23 */
+            if(valid)
+            {
+                value = sum / wsum;
+                done = true;
+            }
+        }
+
+        if(!done)
+        {
+            const double wxs[2] = {1.0 - fx, fx};
+            const double wys[2] = {1.0 - fy, fy};
+            double sum = 0.0;
+            double wsum = 0.0;
+            for(int j = 0; j < 2; j++)
+            {
+                for(int i = 0; i < 2; i++)
+                {
+                    if(pixel(x0 + i, y0 + j, z))
+                    {
+                        sum += wxs[i] * wys[j] * z;
+                        wsum += wxs[i] * wys[j];
+                    }
+                }
+            }
+
+            /* The pixel that contains the point is valid and has a weight of at least 0.25 */
+            value = sum / wsum;
+        }
+    }
+
+    sample->value = value;
+    if(!std::isnan(value) && isElevationBand(band))
+    {
+        sample->value += sample->verticalShift;
+    }
+    sample->bandName = band->GetDescription();
 }
 
 /*----------------------------------------------------------------------------
@@ -1657,9 +1842,21 @@ RasterSubset* GdalRaster::getSubset(uint32_t ulx, uint32_t uly, uint32_t _xsize,
  *----------------------------------------------------------------------------*/
 void GdalRaster::map2pixel(double mapx, double mapy, int& x, int& y)
 {
+    double px = 0.0;
+    double py = 0.0;
+    map2pixel(mapx, mapy, px, py);
+    x = floor(px);
+    y = floor(py);
+}
+
+/*----------------------------------------------------------------------------
+ * map2pixel - continuous pixel coordinates; pixel centers are at half-integer values
+ *----------------------------------------------------------------------------*/
+void GdalRaster::map2pixel(double mapx, double mapy, double& px, double& py)
+{
     /* The extra () are needed to keep GCC from optimizing the code and generating wrong results */
-    x = floor(invGeoTransform[0] + ((invGeoTransform[1] * mapx) + (invGeoTransform[2] * mapy)));
-    y = floor(invGeoTransform[3] + ((invGeoTransform[4] * mapx) + (invGeoTransform[5] * mapy)));
+    px = invGeoTransform[0] + ((invGeoTransform[1] * mapx) + (invGeoTransform[2] * mapy));
+    py = invGeoTransform[3] + ((invGeoTransform[4] * mapx) + (invGeoTransform[5] * mapy));
 }
 
 /*----------------------------------------------------------------------------
