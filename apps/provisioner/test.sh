@@ -72,11 +72,11 @@ eval "$(aws configure export-credentials --format env)"
 #
 # SlideRule PyTests
 #
-make local-test RUN_VIA_DOCKER=1
 make ams-test
 make authenticator-test
 make provisioner-test
 make runner-test
+make local-test RUN_VIA_DOCKER=1
 
 #
 # Record of Run
