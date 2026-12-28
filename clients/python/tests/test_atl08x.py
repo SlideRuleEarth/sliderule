@@ -213,3 +213,75 @@ class TestAtl08x:
         assert len(gdf) == 10214
         assert "te_quality_score" in gdf.columns
         assert "can_quality_score" in gdf.columns
+
+    def test_geoloc_corr_manual(self, init):
+        # one beam moved 3 m north, 4 m west and 0.5 m up; compared with the uncorrected request
+        north, east, up = 3.0, -4.0, 0.5
+        base = sliderule.run("atl08x", {"beams": "gt3r"}, resources=[GRANULE])
+        corr = sliderule.run("atl08x", {
+            "beams": "gt3r",
+            "geoloc_corr": {
+                "correction": "manual",
+                "N": [0.0, 0.0, 0.0, 0.0, 0.0, north],
+                "E": [0.0, 0.0, 0.0, 0.0, 0.0, east],
+                "U": [0.0, 0.0, 0.0, 0.0, 0.0, up],
+            },
+        }, resources=[GRANULE])
+        assert init
+        assert len(base) > 100
+        assert len(corr) == len(base)
+        assert (corr["segment_id_beg"].values == base["segment_id_beg"].values).all()
+
+        # WGS84 radii of curvature at each segment
+        a, e2 = 6378137.0, 0.00669438
+        lat = np.radians(base.geometry.y.values)
+        w = 1.0 - e2 * np.sin(lat) ** 2
+        m = a * (1.0 - e2) / w ** 1.5
+        n = a / np.sqrt(w)
+        dnorth = np.radians(corr.geometry.y.values - base.geometry.y.values) * m
+        deast = np.radians(corr.geometry.x.values - base.geometry.x.values) * n * np.cos(lat)
+        np.testing.assert_allclose(dnorth, north, atol=0.01)
+        np.testing.assert_allclose(deast, east, atol=0.01)
+
+        # the up correction applies to the absolute height only
+        valid = np.isfinite(base["h_te_median"].values)
+        assert valid.sum() > 100
+        assert (np.isfinite(corr["h_te_median"].values) == valid).all()
+        np.testing.assert_allclose(corr["h_te_median"].values[valid] - base["h_te_median"].values[valid], up, atol=0.001)
+        for column in ["h_canopy", "h_max_canopy", "terrain_slope", "h_te_uncertainty"]:
+            np.testing.assert_array_equal(corr[column].values, base[column].values)
+
+    def test_geoloc_corr_abs_canopy(self, init):
+        # with use_abs_h the canopy heights are absolute, so the up correction applies to them too
+        up = 0.5
+        parms = {"beams": "gt3r", "use_abs_h": True}
+        base = sliderule.run("atl08x", parms, resources=[GRANULE])
+        corr = sliderule.run("atl08x", parms | {
+            "geoloc_corr": {
+                "correction": "manual",
+                "N": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "E": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "U": [0.0, 0.0, 0.0, 0.0, 0.0, up],
+            },
+        }, resources=[GRANULE])
+        assert init
+        assert len(base) > 100
+        assert len(corr) == len(base)
+        for column in ["h_canopy", "h_max_canopy", "h_min_canopy", "h_mean_canopy"]:
+            valid = np.isfinite(base[column].values)
+            assert valid.sum() > 100
+            assert (np.isfinite(corr[column].values) == valid).all()
+            np.testing.assert_allclose(corr[column].values[valid] - base[column].values[valid], up, atol=0.001)
+        base_metrics = np.array(base["canopy_h_metrics"].tolist(), dtype=float)
+        corr_metrics = np.array(corr["canopy_h_metrics"].tolist(), dtype=float)
+        valid = np.isfinite(base_metrics)
+        assert valid.sum() > 100
+        assert (np.isfinite(corr_metrics) == valid).all()
+        np.testing.assert_allclose(corr_metrics[valid] - base_metrics[valid], up, atol=0.001)
+        np.testing.assert_array_equal(corr["h_canopy_uncertainty"].values, base["h_canopy_uncertainty"].values)
+
+    def test_geoloc_corr_missing_beam(self, init):
+        # the granule is outside the coverage of the conus table, so no beam has a correction
+        gdf = sliderule.run("atl08x", {"beams": "gt3r", "geoloc_corr": {"correction": "conus"}}, resources=[GRANULE])
+        assert init
+        assert gdf is None or len(gdf) == 0

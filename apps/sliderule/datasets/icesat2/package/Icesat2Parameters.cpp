@@ -40,6 +40,7 @@
 #include "AmsLib.h"
 
 #include <rapidjson/document.h>
+#include <cmath>
 
 /******************************************************************************
  * STATIC DATA
@@ -350,6 +351,30 @@ Icesat2Parameters::Icesat2Parameters(lua_State* L, uint64_t key_space, const cha
 }
 
 /*----------------------------------------------------------------------------
+ * geoCorrectBeam - index of a beam group (gt1l ... gt3r) in the corrections
+ *----------------------------------------------------------------------------*/
+int Icesat2Parameters::geoCorrectBeam (const char* beam)
+{
+    for(int i = 0; i < GeolocCorrFields::NUM_BEAMS; i++)
+    {
+        if(StringLib::match(beam, GeolocCorrFields::beams[i])) return i;
+    }
+    throw RunTimeException(CRITICAL, RTE_FAILURE, "invalid beam: %s", beam);
+}
+
+/*----------------------------------------------------------------------------
+ * geoCorrectProvided - true when the request holds a correction for the beam
+ *----------------------------------------------------------------------------*/
+bool Icesat2Parameters::geoCorrectProvided (int beam) const
+{
+    if(beam < 0 || beam >= GeolocCorrFields::NUM_BEAMS)
+    {
+        throw RunTimeException(CRITICAL, RTE_FAILURE, "invalid beam: %d", beam);
+    }
+    return geolocFields.provided[beam];
+}
+
+/*----------------------------------------------------------------------------
  * geoCorrect -
  *   all angles in radians
  *   with  M = a(1 - e2) / (1 - e2 sin²lat)^1.5
@@ -360,6 +385,8 @@ Icesat2Parameters::Icesat2Parameters(lua_State* L, uint64_t key_space, const cha
  *   lat_new = lat + shift_N_m / (M + h)
  *   lon_new = lon + shift_E_m / ((N + h) * cos(lat))
  *     h_new = h + shift_U_m
+ *   a height that is not finite stays as it is, and the horizontal
+ *   correction then uses h = 0
  *----------------------------------------------------------------------------*/
 bool Icesat2Parameters::geoCorrect (int beam, float& height, double& latitude, double& longitude) const
 {
@@ -381,8 +408,9 @@ bool Icesat2Parameters::geoCorrect (int beam, float& height, double& latitude, d
         const double sin2lat = pow(sin(lat_rad), 2.0);
         const double M = (a * (1 - e2)) / pow(1 - (e2 * sin2lat), 1.5);
         const double N = a / pow(1 - (e2 * sin2lat), 0.5);
-        lon_rad += geolocFields.E[beam] / ((N + height) * cos(lat_rad));
-        lat_rad += geolocFields.N[beam] / (M + height);
+        const double h = std::isfinite(height) ? height : 0.0; // a segment with no valid height still has a position
+        lon_rad += geolocFields.E[beam] / ((N + h) * cos(lat_rad));
+        lat_rad += geolocFields.N[beam] / (M + h);
         height += geolocFields.U[beam];
         latitude = (lat_rad * 180.0) / M_PI;
         longitude = (lon_rad * 180.0) / M_PI;

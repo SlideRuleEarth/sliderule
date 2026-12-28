@@ -270,6 +270,8 @@ class Icesat2Parameters: public RequestParameters
         virtual         ~Icesat2Parameters  (void) override = default;
 
         bool            geoCorrect          (int beam, float& height, double& latitude, double& longitude) const;
+        static int      geoCorrectBeam      (const char* beam);
+        bool            geoCorrectProvided  (int beam) const;
         static int      luaStage            (lua_State* L);
 
         /*--------------------------------------------------------------------

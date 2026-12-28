@@ -325,6 +325,8 @@ The default resulting DataFrame from this endpoint contains the following column
 |rgt|Reference Ground Track|||
 |gt|Beam|'gt1l', 'gt1r', 'gt2l', 'gt2r', 'gt3l', 'gt3r'|Dependent on spacecraft orientation|
 
+The `geoloc_corr` parameter corrects the `latitude`, `longitude` and `h_li` columns of this endpoint. See [Geolocation Correction](/user_guide/geolocation_correction.md) for the settings and the limits.
+
 ### 2.1 Ancillary Data
 
 Ancillary data returned from the `atl06x` endpoint (as well as `atl06` and `atl06p` endpoints) come from the **land_ice_segments** group of the ATL06 granules. The data is mostly returned as-is, with one exception.  Double-precision and single-precision floating point variables are checked to see if they contain the maximum value of their respective encodings, and if so, a floating point NaN (not-a-number) is returned instead.  This check is not performed for integer variables because the maximum value of an encoded integer can sometimes be a valid value (e.g. bit masks).
@@ -379,6 +381,8 @@ The default resulting DataFrame from this endpoint contains the following column
 |region|ATLAS granule region|1-14||
 |rgt|Reference Ground Track|||
 |gt|Beam|'gt1l', 'gt1r', 'gt2l', 'gt2r', 'gt3l', 'gt3r'|Dependent on spacecraft orientation|
+
+The `geoloc_corr` parameter corrects the `latitude`, `longitude` and `h_te_median` columns of this endpoint, and the canopy height columns when `use_abs_h` is set. See [Geolocation Correction](/user_guide/geolocation_correction.md) for the settings and the limits.
 
 ### 3.1 Quality Filter Parameters
 

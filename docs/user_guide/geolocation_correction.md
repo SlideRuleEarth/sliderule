@@ -2,7 +2,7 @@
 
 ## Overview
 
-SlideRule can correct the three-dimensional position of ICESat-2 photons before processing. The `geoloc_corr` parameter of the `atl03x` endpoint selects the correction. Surface fits, vegetation metrics and raster samples computed in the same request then use the corrected positions.
+SlideRule can correct the three-dimensional position of ICESat-2 photons before processing. The `geoloc_corr` parameter of the `atl03x` endpoint selects the correction. Surface fits, vegetation metrics and raster samples computed in the same request then use the corrected positions. The same parameter corrects the segments of the standard ATL06 and ATL08 products that the `atl06x` and `atl08x` endpoints return.
 
 ## Background
 
@@ -74,10 +74,36 @@ parms = {
 gdf = sliderule.run("atl03x", parms, aoi=region, resources=["ATL03_20210907081412_11561206_007_01.h5"])
 ```
 
+## Standard ATL06 and ATL08 segments
+
+The `atl06x` and `atl08x` endpoints accept the same `geoloc_corr` settings. The server applies the correction of a beam to every segment of that beam. The correction for a granule is the correction of the ATL03 granule with the same start time, track, cycle, region and release. [The CONUS correction](#geoloc-corr-conus) describes how the revision is matched.
+
+| Endpoint | Corrected columns | Columns left as they are |
+|---|---|---|
+| `atl06x` | `latitude`, `longitude`, `h_li` | all other columns, including `x_atc`, `y_atc` and any ancillary field |
+| `atl08x` | `latitude`, `longitude`, `h_te_median`; with `use_abs_h`, also `h_canopy`, `h_max_canopy`, `h_min_canopy`, `h_mean_canopy` and `canopy_h_metrics` | all other columns and any ancillary field |
+
+The correction moves the reported position of a segment and adds the up correction to its height. By default the ATL08 canopy heights are relative to the terrain, and the correction does not change them. The correction does not recompute the segment from corrected photons. Recomputing the segment would move it by the same translation to within millimeters, because one translation applies to every photon of a beam. Raster samples requested with `samples` are taken at the corrected positions. The area of interest is tested against the positions in the granule before the correction.
+
+This request returns corrected ATL06 segments for the area and time range of the first example:
+
+```Python
+parms = {
+    "t0": "2021-06-01T00:00:00Z",
+    "t1": "2021-10-01T00:00:00Z",
+    "geoloc_corr": {"correction": "conus"}
+}
+gdf = sliderule.run("atl06x", parms, aoi=region)
+```
+
+An ancillary field that holds an absolute height, such as the ATL08 field `terrain/h_te_best_fit`, is returned as stored in the granule. To correct such a field, add the up correction of its beam. With "conus", the up correction of a beam is the difference between `h_te_median` with and without the correction, on any segment with a valid `h_te_median`. The difference is the same for every such segment of the beam to within a fraction of a millimeter.
+
+The ATL13 (`atl13x`) and ATL24 (`atl24x`) endpoints and the legacy endpoints do not apply `geoloc_corr`.
+
 (geoloc-corr-conus)=
 ## The CONUS correction
 
-With "conus", the server uses a precomputed table of corrections for each beam in each granule over the primary CONUS regions (02 and 06). The table served as of December 2026 is `conus_perbeam_corrections_20261207`. It holds one correction per beam for 57,799 beams in 10,082 ATL03 release 007 granules, from October 2018 to May 2026. The table lists 2,735 more granules that have no correction for any beam. Most are granules with short passes over the Northeast and the Pacific coast, and the rest are mostly in the eastern United States, where limited exposed, stable, sloping ground is available for a solution. The lookup key is the full ATL03 file name, including release and revision. The values are preliminary, and the table will be replaced as the methodology and solutions improve.
+With "conus", the server uses a precomputed table of corrections for each beam in each granule over the primary CONUS regions (02 and 06). The table served as of December 2026 is `conus_perbeam_corrections_20261207`. It holds one correction per beam for 57,799 beams in 10,082 ATL03 release 007 granules, from October 2018 to May 2026. The table lists 2,735 more granules that have no correction for any beam. Most are granules with short passes over the Northeast and the Pacific coast, and the rest are mostly in the eastern United States, where limited exposed, stable, sloping ground is available for a solution. The lookup key is the ATL03 file name up to and including the release. The revision is not required to match. When the table does not hold the requested revision, the server uses the latest revision of the same pass that the table holds. The values are preliminary, and the table will be replaced as the methodology and solutions improve.
 
 ### Method
 
@@ -100,16 +126,17 @@ All numbers are for one beam of one granule.
 (geoloc-corr-limits)=
 ### Limits
 
-* A beam without a correction in the table returns no photons when "conus" is requested. Granules outside the table's coverage have no correction, and neither do granules of a newer release or revision. The server sends one INFO-level alert per beam, which only verbose logging shows.
+* A beam without a correction in the table returns no photons, and no ATL06 or ATL08 segments, when "conus" is requested. Granules outside the table's coverage have no correction, and neither do granules of a newer release. The server sends one INFO-level alert per beam, which only verbose logging shows.
 * The table holds corrections for granules of regions 02 and 06 only, which span latitudes 27 to 59.5 degrees north. The southern tip of Texas and southern Florida lie south of 27 degrees north, in granules of regions 01 and 07, and they have no corrections.
-* If the lookup of the table fails, every beam returns no photons.
+* The table is keyed by ATL03 granule name. The ATL06 or ATL08 granule of a pass can carry a different revision than the ATL03 granule in the table, and an ATL03 granule can be reprocessed to a new revision. When the table does not hold the requested revision, the server uses the latest revision of the same pass in the table. The revision counts the reprocessing of each product separately, so an ATL06 granule at revision 01 can be made from an ATL03 granule at revision 02.
+* If the lookup of the table fails, every beam returns no photons and no segments.
 * The correction for each beam is constant along the entire granule.
 * The correction is relative to 3DEP lidar, so geolocation errors of the 3DEP data propagate into the corrections. Each beam solution relies on several 3DEP projects that intersect the granule, typically 10 to 18 separate projects, which should mitigate the geolocation bias of any individual 3DEP project.
 
 ## Things to know
 
-* Only `atl03x` applies the correction. Other endpoints accept the parameter and ignore it. Standard data products served by other endpoints, such as ATL06 and ATL08, are not corrected.
-* The value of `correction` must be lowercase. Any other spelling, for example "CONUS", is ignored without a message, and the request returns uncorrected photons.
+* The `atl03x`, `atl06x` and `atl08x` endpoints apply the correction. Other endpoints accept the parameter and ignore it.
+* The value of `correction` must be lowercase. Any other spelling, for example "CONUS", is ignored without a message, and the request returns uncorrected photons or segments.
 * With "manual", each list must hold exactly six values. The server replaces a list of any other length with six zeros and does not report it.
 * The request polygon is tested on the uncorrected positions, and `x_atc` and `y_atc` are not corrected.
 * Parquet and GeoParquet output and the GeoDataFrame returned by the Python client record the request parameters as the server used them. A misspelled value of `correction` appears there as "none", and a replaced list appears as zeros. The corrections applied by "conus" and the name of the table are not recorded.
