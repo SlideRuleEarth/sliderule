@@ -253,8 +253,18 @@ void* Atl06DataFrame::subsettingThread (void* parm)
         /* Ground track depends on spacecraft orientation and track/pair */
         df->gt = Icesat2Parameters::getGroundTrack((Icesat2Parameters::sc_orient_t)atl06.sc_orient[0], track, pair);
 
+        /* Check Geolocation Correction */
+        const bool geoloc_corr = parms.stages[Icesat2Parameters::STAGE_GEOLOC];
+        const int geoloc_beam = Icesat2Parameters::geoCorrectBeam(df->beam);
+        bool geoloc_missing = false;
+        if(geoloc_corr && !parms.geoCorrectProvided(geoloc_beam))
+        {
+            geoloc_missing = true;
+            alert(INFO, RTE_FAILURE, df->outQ, &df->active, "Failed to correct geolocation for resource %s beam %s", df->hdf06->name, df->beam);
+        }
+
         /* Loop Through Each Segment */
-        for(long segment = 0; df->active.load() && segment < aoi.count; segment++)
+        for(long segment = 0; !geoloc_missing && df->active.load() && segment < aoi.count; segment++)
         {
             /* Check for Inclusion Mask */
             if(aoi.inclusion_ptr && !aoi.inclusion_ptr[segment])
@@ -262,20 +272,29 @@ void* Atl06DataFrame::subsettingThread (void* parm)
                 continue;
             }
 
+            /* Apply Geolocation Correction */
+            double latitude = aoi.latitude[segment];
+            double longitude = aoi.longitude[segment];
+            float h_li = atl06.h_li[segment] != numeric_limits<float>::max() ? atl06.h_li[segment] : numeric_limits<float>::quiet_NaN();
+            if(geoloc_corr)
+            {
+                parms.geoCorrect(geoloc_beam, h_li, latitude, longitude);
+            }
+
             /* Add Row */
             df->addRow();
 
             /* Populate Columns */
             df->time_ns.append(Icesat2Parameters::deltatime2timestamp(atl06.delta_time[segment]));
-            df->latitude.append(aoi.latitude[segment]);
-            df->longitude.append(aoi.longitude[segment]);
+            df->latitude.append(latitude);
+            df->longitude.append(longitude);
             df->segment_id.append(atl06.segment_id[segment]);
             df->atl06_quality_summary.append(atl06.atl06_quality_summary[segment]);
             df->bsnow_conf.append(atl06.bsnow_conf[segment]);
             df->n_fit_photons.append(atl06.n_fit_photons[segment] != numeric_limits<int32_t>::max() ? atl06.n_fit_photons[segment] : 0);
             df->x_atc.append(atl06.x_atc[segment] != numeric_limits<double>::max() ? atl06.x_atc[segment] : numeric_limits<double>::quiet_NaN());
             df->y_atc.append(atl06.y_atc[segment] != numeric_limits<float>::max() ? atl06.y_atc[segment] : numeric_limits<float>::quiet_NaN());
-            df->h_li.append(atl06.h_li[segment] != numeric_limits<float>::max() ? atl06.h_li[segment] : numeric_limits<float>::quiet_NaN());
+            df->h_li.append(h_li);
             df->h_li_sigma.append(atl06.h_li_sigma[segment] != numeric_limits<float>::max() ? atl06.h_li_sigma[segment] : numeric_limits<float>::quiet_NaN());
             df->sigma_geo_h.append(atl06.sigma_geo_h[segment] != numeric_limits<float>::max() ? atl06.sigma_geo_h[segment] : numeric_limits<float>::quiet_NaN());
             df->seg_azimuth.append(atl06.seg_azimuth[segment] != numeric_limits<float>::max() ? atl06.seg_azimuth[segment] : numeric_limits<float>::quiet_NaN());

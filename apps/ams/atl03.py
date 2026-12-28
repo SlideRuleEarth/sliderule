@@ -50,21 +50,25 @@ def generate_gateway_api(event):
 
 def query_api(event, db):
     granule = "ATL03" + event["granule"][5:36] + ".h5" # best effort conversion to ATL03 granule name
-    table = db.sql("""
-        SELECT beam, shift_N_m, shift_E_m, shift_U_m
-        FROM atl03db
-        WHERE granule == ?
-            AND shift_N_m IS NOT NULL
-            AND shift_E_m IS NOT NULL
-            AND shift_U_m IS NOT NULL
-    """, params=[granule]).to_arrow_table()
+    # match on everything up to the revision: the other products of a pass can carry a different revision than its ATL03 granule
+    rows = []
+    if len(granule) == 39: # a full granule name, so the first 34 characters end at the release
+        rows = db.sql("""
+            SELECT granule, beam, shift_N_m, shift_E_m, shift_U_m
+            FROM atl03db
+            WHERE starts_with(granule, ?)
+        """, params=[granule[:34]]).to_arrow_table().to_pylist()
+    # the requested revision wins; otherwise the latest revision of the pass in the table
+    granules = {row["granule"] for row in rows}
+    match = granule if granule in granules else max(granules, default=None)
     response = {}
-    for row in table.to_pylist():
-        response[row["beam"]] = {
-            "shift_N_m": row["shift_N_m"],
-            "shift_E_m": row["shift_E_m"],
-            "shift_U_m": row["shift_U_m"]
-        }
+    for row in rows:
+        if row["granule"] == match and None not in (row["shift_N_m"], row["shift_E_m"], row["shift_U_m"]):
+            response[row["beam"]] = {
+                "shift_N_m": row["shift_N_m"],
+                "shift_E_m": row["shift_E_m"],
+                "shift_U_m": row["shift_U_m"]
+            }
     return response
 
 # ###############################

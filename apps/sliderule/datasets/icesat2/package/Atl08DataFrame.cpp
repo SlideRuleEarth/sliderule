@@ -280,8 +280,18 @@ void* Atl08DataFrame::subsettingThread (void* parm)
         /* Ground track depends on spacecraft orientation and track/pair */
         df->gt = Icesat2Parameters::getGroundTrack((Icesat2Parameters::sc_orient_t)atl08.sc_orient[0], track, pair);
 
+        /* Check Geolocation Correction */
+        const bool geoloc_corr = parms.stages[Icesat2Parameters::STAGE_GEOLOC];
+        const int geoloc_beam = Icesat2Parameters::geoCorrectBeam(df->beam);
+        bool geoloc_missing = false;
+        if(geoloc_corr && !parms.geoCorrectProvided(geoloc_beam))
+        {
+            geoloc_missing = true;
+            alert(INFO, RTE_FAILURE, df->outQ, &df->active, "Failed to correct geolocation for resource %s beam %s", df->hdf08->name, df->beam);
+        }
+
         /* Loop Through Each Segment */
-        for(long segment = 0; df->active.load() && segment < aoi.count; segment++)
+        for(long segment = 0; !geoloc_missing && df->active.load() && segment < aoi.count; segment++)
         {
             /* Check for Inclusion Mask */
             if(aoi.inclusion_ptr && !aoi.inclusion_ptr[segment])
@@ -305,13 +315,24 @@ void* Atl08DataFrame::subsettingThread (void* parm)
                 }
             }
 
+            /* Apply Geolocation Correction */
+            double latitude = static_cast<double>(aoi.latitude[segment]);
+            double longitude = static_cast<double>(aoi.longitude[segment]);
+            float h_te_median = atl08.h_te_median[segment] != numeric_limits<float>::max() ? atl08.h_te_median[segment] : numeric_limits<float>::quiet_NaN();
+            float canopy_up = 0.0; // added to the canopy heights only when they are absolute
+            if(geoloc_corr)
+            {
+                parms.geoCorrect(geoloc_beam, h_te_median, latitude, longitude);
+                if(parms.use_abs_h.value) canopy_up = static_cast<float>(parms.geolocFields.U[geoloc_beam]);
+            }
+
             /* Add Row */
             df->addRow();
 
             /* Populate Columns */
             df->time_ns.append(Icesat2Parameters::deltatime2timestamp(atl08.delta_time[segment]));
-            df->latitude.append(static_cast<double>(aoi.latitude[segment]));
-            df->longitude.append(static_cast<double>(aoi.longitude[segment]));
+            df->latitude.append(latitude);
+            df->longitude.append(longitude);
             df->segment_id_beg.append(atl08.segment_id_beg[segment]);
             df->segment_landcover.append(atl08.segment_landcover[segment] != numeric_limits<uint8_t>::max() ? atl08.segment_landcover[segment] : 0);
             df->segment_snowcover.append(atl08.segment_snowcover[segment] != numeric_limits<uint8_t>::max() ? atl08.segment_snowcover[segment] : 0);
@@ -320,14 +341,14 @@ void* Atl08DataFrame::subsettingThread (void* parm)
             df->terrain_slope.append(atl08.terrain_slope[segment] != numeric_limits<float>::max() ? atl08.terrain_slope[segment] : numeric_limits<float>::quiet_NaN());
             df->n_te_photons.append(atl08.n_te_photons[segment] != numeric_limits<int32_t>::max() ? atl08.n_te_photons[segment] : 0);
             df->h_te_uncertainty.append(atl08.h_te_uncertainty[segment] != numeric_limits<float>::max() ? atl08.h_te_uncertainty[segment] : numeric_limits<float>::quiet_NaN());
-            df->h_te_median.append(atl08.h_te_median[segment] != numeric_limits<float>::max() ? atl08.h_te_median[segment] : numeric_limits<float>::quiet_NaN());
-            df->h_canopy.append(atl08.h_canopy[segment] != numeric_limits<float>::max() ? atl08.h_canopy[segment] : numeric_limits<float>::quiet_NaN());
+            df->h_te_median.append(h_te_median);
+            df->h_canopy.append(atl08.h_canopy[segment] != numeric_limits<float>::max() ? atl08.h_canopy[segment] + canopy_up : numeric_limits<float>::quiet_NaN());
             df->h_canopy_uncertainty.append(atl08.h_canopy_uncertainty[segment] != numeric_limits<float>::max() ? atl08.h_canopy_uncertainty[segment] : numeric_limits<float>::quiet_NaN());
             df->segment_cover.append(atl08.segment_cover[segment] != numeric_limits<int16_t>::max() ? atl08.segment_cover[segment] : 0);
             df->n_ca_photons.append(atl08.n_ca_photons[segment] != numeric_limits<int32_t>::max() ? atl08.n_ca_photons[segment] : 0);
-            df->h_max_canopy.append(atl08.h_max_canopy[segment] != numeric_limits<float>::max() ? atl08.h_max_canopy[segment] : numeric_limits<float>::quiet_NaN());
-            df->h_min_canopy.append(atl08.h_min_canopy[segment] != numeric_limits<float>::max() ? atl08.h_min_canopy[segment] : numeric_limits<float>::quiet_NaN());
-            df->h_mean_canopy.append(atl08.h_mean_canopy[segment] != numeric_limits<float>::max() ? atl08.h_mean_canopy[segment] : numeric_limits<float>::quiet_NaN());
+            df->h_max_canopy.append(atl08.h_max_canopy[segment] != numeric_limits<float>::max() ? atl08.h_max_canopy[segment] + canopy_up : numeric_limits<float>::quiet_NaN());
+            df->h_min_canopy.append(atl08.h_min_canopy[segment] != numeric_limits<float>::max() ? atl08.h_min_canopy[segment] + canopy_up : numeric_limits<float>::quiet_NaN());
+            df->h_mean_canopy.append(atl08.h_mean_canopy[segment] != numeric_limits<float>::max() ? atl08.h_mean_canopy[segment] + canopy_up : numeric_limits<float>::quiet_NaN());
             df->canopy_openness.append(atl08.canopy_openness[segment] != numeric_limits<float>::max() ? atl08.canopy_openness[segment] : numeric_limits<float>::quiet_NaN());
 
             FieldArray<float,NUM_CANOPY_METRICS> metrics;
@@ -335,7 +356,7 @@ void* Atl08DataFrame::subsettingThread (void* parm)
             for(int p = 0; p < NUM_CANOPY_METRICS; p++)
             {
                 const float value = atl08.canopy_h_metrics.pointer[metrics_offset + p];
-                metrics[p] = (value != numeric_limits<float>::max()) ? value : numeric_limits<float>::quiet_NaN();
+                metrics[p] = (value != numeric_limits<float>::max()) ? value + canopy_up : numeric_limits<float>::quiet_NaN();
             }
             df->canopy_h_metrics.append(metrics);
 

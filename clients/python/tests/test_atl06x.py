@@ -215,3 +215,46 @@ class TestAtl06x:
         assert maxx <= -90.18347588914258
         assert miny >= 38.594123857961385
         assert maxy <= 38.63107307741707
+
+    def test_geoloc_corr_manual(self, init):
+        # one beam moved 3 m north, 4 m west and 0.5 m up; compared with the uncorrected request
+        north, east, up = 3.0, -4.0, 0.5
+        base = sliderule.run("atl06x", {"beams": "gt1l"}, resources=[GRANULE])
+        corr = sliderule.run("atl06x", {
+            "beams": "gt1l",
+            "geoloc_corr": {
+                "correction": "manual",
+                "N": [north, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "E": [east, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "U": [up, 0.0, 0.0, 0.0, 0.0, 0.0],
+            },
+        }, resources=[GRANULE])
+        assert init
+        assert len(base) > 100
+        assert len(corr) == len(base)
+        assert (corr["segment_id"].values == base["segment_id"].values).all()
+
+        # WGS84 radii of curvature at each segment
+        a, e2 = 6378137.0, 0.00669438
+        lat = np.radians(base.geometry.y.values)
+        w = 1.0 - e2 * np.sin(lat) ** 2
+        m = a * (1.0 - e2) / w ** 1.5
+        n = a / np.sqrt(w)
+        dnorth = np.radians(corr.geometry.y.values - base.geometry.y.values) * m
+        deast = np.radians(corr.geometry.x.values - base.geometry.x.values) * n * np.cos(lat)
+        np.testing.assert_allclose(dnorth, north, atol=0.01)
+        np.testing.assert_allclose(deast, east, atol=0.01)
+
+        # the up correction applies to the absolute height only
+        valid = np.isfinite(base["h_li"].values)
+        assert valid.sum() > 100
+        assert (np.isfinite(corr["h_li"].values) == valid).all()
+        np.testing.assert_allclose(corr["h_li"].values[valid] - base["h_li"].values[valid], up, atol=0.001)
+        for column in ["x_atc", "y_atc", "h_li_sigma", "dh_fit_dx"]:
+            np.testing.assert_array_equal(corr[column].values, base[column].values)
+
+    def test_geoloc_corr_missing_beam(self, init):
+        # the granule is outside the coverage of the conus table, so no beam has a correction
+        gdf = sliderule.run("atl06x", {"beams": "gt1l", "geoloc_corr": {"correction": "conus"}}, resources=[GRANULE])
+        assert init
+        assert gdf is None or len(gdf) == 0
