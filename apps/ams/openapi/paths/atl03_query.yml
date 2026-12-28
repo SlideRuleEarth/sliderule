@@ -7,8 +7,10 @@ post:
     Retrieve per-beam geolocation corrections (north, east, and up shifts in meters)
     for an ATL03 granule. The granule may be any ICESat-2 granule name that follows the
     standard naming convention (e.g. an ATL06 or ATL24 granule); it is converted on a
-    best-effort basis to the corresponding ATL03 granule name. An unknown granule
-    returns an empty result.
+    best-effort basis to the corresponding ATL03 granule name. The revision at the end of
+    the name is not required to match: when the database does not hold the requested
+    revision, the corrections of the latest revision of the same pass and release are
+    returned. An unknown granule returns an empty result.
   requestBody:
     required: true
     content:
